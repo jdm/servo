@@ -428,6 +428,9 @@ pub struct ScriptThread {
 
     #[cfg(feature = "devtools")]
     devtools_state: DevtoolsState,
+
+    /// <https://html.spec.whatwg.org/multipage/#termination-nesting-level>
+    termination_nesting_level: Cell<u32>,
 }
 
 struct BHMExitSignal {
@@ -723,6 +726,28 @@ impl ScriptThread {
         with_script_thread(|script_thread| script_thread.documents.borrow().find_document(id))
     }
 
+    pub(crate) fn increase_termination_nesting_level() {
+        with_script_thread(|script_thread| {
+            script_thread.termination_nesting_level.set(
+                script_thread.termination_nesting_level.get() + 1
+            )
+        })
+    }
+
+    pub(crate) fn decrease_termination_nesting_level() {
+        with_script_thread(|script_thread| {
+            script_thread.termination_nesting_level.set(
+                script_thread.termination_nesting_level.get() - 1
+            )
+        })
+    }
+
+    pub(crate) fn termination_nesting_level_is_nonzero() -> bool {
+        with_script_thread(|script_thread| {
+            script_thread.termination_nesting_level.get() > 0
+        })
+    }
+
     /// Creates a guard that sets user_is_interacting to true and returns the
     /// state of user_is_interacting on drop of the guard.
     /// Notice that you need to use `let _guard = ...` as `let _ = ...` is not enough
@@ -1007,6 +1032,7 @@ impl ScriptThread {
                     this: weak_script_thread.clone(),
                     #[cfg(feature = "devtools")]
                     devtools_state: Default::default(),
+                    termination_nesting_level: Default::default(),
                 }
             }),
             cx,

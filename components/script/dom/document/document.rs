@@ -556,8 +556,8 @@ pub(crate) struct Document {
     preloaded_resources: DomRefCell<PreloadedResources>,
     /// <https://html.spec.whatwg.org/multipage/#ignore-destructive-writes-counter>
     ignore_destructive_writes_counter: Cell<u32>,
-    /// <https://html.spec.whatwg.org/multipage/#ignore-opens-during-unload-counter>
-    ignore_opens_during_unload_counter: Cell<u32>,
+    /// <https://html.spec.whatwg.org/multipage/#unload-counter>
+    unload_counter: Cell<u32>,
     /// The number of spurious `requestAnimationFrame()` requests we've received.
     ///
     /// A rAF request is considered spurious if nothing was actually reflowed.
@@ -585,8 +585,6 @@ pub(crate) struct Document {
     salvageable: Cell<bool>,
     /// Whether the document was aborted with an active parser
     active_parser_was_aborted: Cell<bool>,
-    /// Whether the unload event has already been fired.
-    fired_unload: Cell<bool>,
     /// List of responsive images
     responsive_images: DomRefCell<Vec<Dom<HTMLImageElement>>>,
 
@@ -2317,16 +2315,78 @@ impl Document {
             }));
     }
 
+    enum UnloadingIsCanceledResult {
+        CanceledByBeforeUnload,
+        CanceledByNavigate,
+        Continue,
+    }
+
     /// <https://html.spec.whatwg.org/multipage/#checking-if-unloading-is-canceled>
     pub(crate) fn check_if_unloading_is_cancelled(
         &self,
         cx: &mut JSContext,
-        recursive_flag: bool,
-    ) -> bool {
+        documents_to_fire_beforeunload: Vec<DomRoot<Document>>,
+    ) -> UnloadingIsCanceledResult {
+        // Step 1. Let documentsToFireBeforeunload be the active document of each item
+        //   in navigablesThatNeedBeforeUnload.
+        // Provided as argument.
+
+        // Step 2. Let unloadPromptShown be false.
+        let mut unload_prompt_shown = false;
+
+        // Step 3. Let finalStatus be "continue".
+        let mut final_status = UnloadingIsCanceledResult::Continue;
+
+        // Step 4. If traversable was given:
+        // TODO
+
+        // Step 5. Let totalTasks be the size of documentsToFireBeforeunload.
+        // Step 6. Let completedTasks be 0.
+        // TODO
+
+        // Step 7. For each document of documentsToFireBeforeunload, queue a global
+        //   task on the navigation and traversal task source given document's relevant
+        //   global object to run the steps:
+        let unload_prompt_shown = Arc::new(AtomicBool::new(false));
+        for document in documents_to_fire_beforeunload {
+            let doc = Trusted::new(&doc);
+            let shown = unload_prompt_shown.clone();
+            document
+                .task_manager()
+                .navigation_and_traversal_task_source()
+                .queue(task!(move |cx| {
+                    // Step 7.1. Let (unloadPromptShownForThisDocument, unloadPromptCanceledByThisDocument)
+                    //   be the result of running the steps to fire beforeunload
+                    //   given document and unloadPromptShown.
+                    let result = doc.root().fire_beforeunload(cx, shown.load(Ordering::SeqCst));
+                }));
+        }
+    }
+
+    struct BeforeUnloadResult {
+        unload_prompt_shown: bool,
+        unload_prompt_canceled: bool,
+    }
+
+    /// <https://html.spec.whatwg.org/multipage/#steps-to-fire-beforeunload>
+    pub(crate) fn fire_beforeunload(
+        &self,
+        cx: &mut JSContext,
+        mut unload_prompt_shown: bool,
+    ) -> BeforeUnloadResult {
+        // Step 1. Let unloadPromptCanceled be false.
+        let mut unload_prompt_canceled = false;
+
         // TODO: Step 1, increase the event loop's termination nesting level by 1.
-        // Step 2
-        self.incr_ignore_opens_during_unload_counter();
-        // Step 3-5.
+        // Step 2. Increase the document's unload counter by 1.
+        self.unload_counter.set(self.unload_counter.get() + 1);
+
+        // Ztep 3. Increase document's relevant agent's event loop's termination nesting level by 1.
+        ScriptThread::increase_termination_nesting_level();
+
+        // Step 4. Let eventFiringResult be the result of firing an event named beforeunload
+        //   at document's relevant global object, using BeforeUnloadEvent, with
+        //   the cancelable attribute initialized to true.
         let beforeunload_event = BeforeUnloadEvent::new(
             cx,
             &self.window,
@@ -2337,47 +2397,69 @@ impl Document {
         let event = beforeunload_event.upcast::<Event>();
         event.set_trusted(true);
         let event_target = self.window.upcast::<EventTarget>();
-        let has_listeners = event_target.has_listeners_for(&atom!("beforeunload"));
         self.window.dispatch_event_with_target_override(cx, event);
-        // TODO: Step 6, decrease the event loop's termination nesting level by 1.
-        // Step 7
-        if has_listeners {
-            self.salvageable.set(false);
-        }
-        let mut can_unload = true;
-        // TODO: Step 8, also check sandboxing modals flag.
+        // Step 5. Decrease document's relevant agent's event loop's termination nesting level by 1.
+        ScriptThread::decrease_termination_nesting_level();
+
+        let has_sandboxed_modals = self.has_active_sandboxing_flag(
+            SandboxingFlagSet::SANDBOXED_MODALS_FLAG,
+        );
+        let has_sticky_activation = self.owner_window().has_sticky_activation();
+
         let default_prevented = event.DefaultPrevented();
         let return_value_not_empty = !event
             .downcast::<BeforeUnloadEvent>()
             .unwrap()
             .ReturnValue()
             .is_empty();
-        if default_prevented || return_value_not_empty {
+
+        // Step 6. If all of the following are true:
+        // > unloadPromptShown is false;
+        // > document's active sandboxing flag set does not have its sandboxed modals flag set;
+        // > document's relevant global object has sticky activation;
+        // > eventFiringResult is false, or the returnValue attribute of event is not the empty string; and
+        // > showing an unload prompt is unlikely to be annoying, deceptive, or pointless,
+        // then:
+        if (
+            !unload_prompt_shown &&
+                !has_sandboxed_modals &&
+                has_sticky_activation &&
+                (default_prevented || return_value_not_empty)
+        ) {
+            // Step 6.1. Set unloadPromptShown to true.
+            unload_prompt_shown = true;
+
+            // Step 6.2. Let userPromptHandler be the result of WebDriver BiDi user prompt
+            // opened with document's relevant global object, "beforeunload", and "".
+            // TODO
+
+            // Step 6.3. If userPromptHandler is "dismiss", then set unloadPromptCanceled to true.
+            // TODO
+
+            // Step 6.4. If userPromptHandler is "none":
+            // Step 6.4.1. Ask the user to confirm that they wish to unload the document, and pause while waiting for the user's response.
             let (chan, port) = generic_channel::channel().expect("Failed to create IPC channel!");
             let msg = EmbedderMsg::AllowUnload(self.webview_id(), chan);
             self.send_to_embedder(msg);
             can_unload = port.recv().unwrap() == AllowOrDeny::Allow;
+
+            // Step 6.4.2. If the user did not confirm the page navigation, then set unloadPromptCanceled to true.
+            unload_prompt_canceled = true;
+
+            // Step 6.5. Invoke WebDriver BiDi user prompt closed with document's relevant
+            //   global object, "beforeunload", and true if unloadPromptCanceled is
+            //   false or false otherwise.
+            // TODO
         }
-        // Step 9
-        if !recursive_flag {
-            // `check_if_unloading_is_cancelled` might cause futher modifications to the DOM so collecting here prevents
-            // a double borrow if the `IFrameCollection` needs to be validated again.
-            let iframes: Vec<_> = self.iframes().iter().collect();
-            for iframe in &iframes {
-                // TODO: handle the case of cross origin iframes.
-                let document = iframe.owner_document();
-                can_unload = document.check_if_unloading_is_cancelled(cx, true);
-                if !document.salvageable() {
-                    self.salvageable.set(false);
-                }
-                if !can_unload {
-                    break;
-                }
-            }
+
+        // Step 7. Decrease document's unload counter by 1.
+        self.unload_counter.set(self.unload_counter.get() - 1);
+
+        // Step 8. Return (unloadPromptShown, unloadPromptCanceled).
+        BeforeUnloadResult {
+            unload_prompt_shown,
+            unload_prompt_canceled,
         }
-        // Step 10
-        self.decr_ignore_opens_during_unload_counter();
-        can_unload
     }
 
     /// <https://html.spec.whatwg.org/multipage/#unload-a-document>
@@ -2386,14 +2468,18 @@ impl Document {
             return;
         }
 
-        // TODO: Step 1, increase the event loop's termination nesting level by 1.
-        // Step 2
-        self.incr_ignore_opens_during_unload_counter();
-        // Step 3-6 If oldDocument's page showing is true:
+        // Step 7. Increase eventLoop's termination nesting level by 1.
+        ScriptThread::increase_termination_nesting_level();
+
+        // Step 8. Increase oldDocument's unload counter by 1.
+        self.unload_counter.set(self.unload_counter.get() + 1);
+
+        // TODO Step 9. If intendToKeepInBfcache is false, then set oldDocument's salvageable state to false.
+        // Step 10. If oldDocument's page showing is true:
         if self.page_showing.get() {
-            // Set oldDocument's page showing to false.
+            // Step 10.1. Set oldDocument's page showing to false.
             self.page_showing.set(false);
-            // Fire a page transition event named pagehide at oldDocument's relevant global object with oldDocument's
+            // Step 10.2. Fire a page transition event named pagehide at oldDocument's relevant global object with oldDocument's
             // salvageable state.
             let event = PageTransitionEvent::new(
                 cx,
@@ -2406,11 +2492,13 @@ impl Document {
             let event = event.upcast::<Event>();
             event.set_trusted(true);
             self.window.dispatch_event_with_target_override(cx, event);
-            // Step 6 Update the visibility state of oldDocument to "hidden".
+            // Step 10.3. Update the visibility state of oldDocument to "hidden".
             self.update_visibility_state(cx, DocumentVisibilityState::Hidden);
         }
-        // Step 7
-        if !self.fired_unload.get() {
+        // Step 12. If oldDocument's salvageable state is false, then fire an
+        //   event named unload at oldDocument's relevant global object, with
+        //   legacy target override flag set.
+        if !self.salvageable.get() {
             let event = Event::new(
                 cx,
                 self.window.upcast(),
@@ -2422,13 +2510,14 @@ impl Document {
             let event_target = self.window.upcast::<EventTarget>();
             let has_listeners = event_target.has_listeners_for(&atom!("unload"));
             self.window.dispatch_event_with_target_override(cx, &event);
-            self.fired_unload.set(true);
             // Step 9
             if has_listeners {
                 self.salvageable.set(false);
             }
         }
-        // TODO: Step 8, decrease the event loop's termination nesting level by 1.
+
+        // Step 14. Decrease eventLoop's termination nesting level by 1.
+        ScriptThread::decrease_termination_nesting_level();
 
         // Step 13
         if !recursive_flag {
@@ -2455,7 +2544,12 @@ impl Document {
         self.decr_ignore_opens_during_unload_counter();
 
         // Step 20. If oldDocument's salvageable state is false, then destroy oldDocument.
-        // TODO
+        if !self.salvageable.get() {
+            self.destroy(cx);
+        }
+
+        // Step 21. Decrease oldDocument's unload counter by 1.
+        self.unload_counter.set(self.unload_counter.get() - 1);
     }
 
     /// <https://html.spec.whatwg.org/multipage/#completely-finish-loading>
@@ -4246,7 +4340,6 @@ impl Document {
             page_showing: Cell::new(false),
             salvageable: Cell::new(true),
             active_parser_was_aborted: Cell::new(false),
-            fired_unload: Cell::new(false),
             responsive_images: Default::default(),
             navigation_timing: Default::default(),
             resource_fetch_timing: RefCell::new(None),
@@ -4834,16 +4927,6 @@ impl Document {
 
     pub(crate) fn is_prompting_or_unloading(&self) -> bool {
         self.ignore_opens_during_unload_counter.get() > 0
-    }
-
-    fn incr_ignore_opens_during_unload_counter(&self) {
-        self.ignore_opens_during_unload_counter
-            .set(self.ignore_opens_during_unload_counter.get() + 1);
-    }
-
-    fn decr_ignore_opens_during_unload_counter(&self) {
-        self.ignore_opens_during_unload_counter
-            .set(self.ignore_opens_during_unload_counter.get() - 1);
     }
 
     pub(crate) fn set_fullscreen_element(&self, element: Option<&Element>) {
