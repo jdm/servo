@@ -28,6 +28,7 @@ use layout_api::{HitTestFlags, ScrollContainerQueryFlags, node_id_from_scroll_id
 use rustc_hash::FxHashMap;
 use script_bindings::cell::DomRefCell;
 use script_bindings::codegen::GenericBindings::DocumentBinding::DocumentMethods;
+use script_bindings::codegen::GenericBindings::ElementBinding::ElementMethods;
 use script_bindings::codegen::GenericBindings::ElementBinding::ScrollLogicalPosition;
 use script_bindings::codegen::GenericBindings::EventBinding::EventMethods;
 #[cfg(feature = "gamepad")]
@@ -1266,6 +1267,7 @@ impl DocumentEventHandler {
         hit_test_result: &HitTestResult,
         element: &Element,
     ) {
+        //println!("click in {:?}", self.window.upcast::<GlobalScope>().get_url());
         let Some(last_mouse_button_down_point) = self
             .button_click_state
             .safe_borrow_mut(cx.no_gc())
@@ -1291,6 +1293,7 @@ impl DocumentEventHandler {
                 input_event.active_keyboard_modifiers,
                 click_count,
             );
+            //println!("clicking on {:?}", element.TagName());
             let event = mouse_event.upcast::<Event>();
             event.dispatch(cx, element.upcast(), false);
             event.flags()

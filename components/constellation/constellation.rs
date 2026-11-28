@@ -3938,6 +3938,7 @@ where
             is_opener_secure,
             opener_upgrade_insecure_navigations_set,
         );
+        self.set_frame_tree_for_webview(new_webview_id);
     }
 
     #[servo_tracing::instrument(skip_all)]

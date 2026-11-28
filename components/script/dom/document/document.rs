@@ -3490,6 +3490,7 @@ impl Document {
             );
         }
 
+        //println!("running render update");
         let (reflow_phases, statistics) = self.window().reflow(cx, ReflowGoal::UpdateTheRendering);
         let phases = phases.union(reflow_phases);
 
