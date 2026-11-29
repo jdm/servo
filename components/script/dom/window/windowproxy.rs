@@ -396,7 +396,8 @@ impl WindowProxy {
             new_pipeline_id: response.new_pipeline_id,
             browsing_context_id: new_browsing_context_id,
             sandboxing_flag_set: Some(sandboxing_flag_set),
-            //TODO: user_content_manager_id
+            user_content_manager_id: response.user_content_manager_id,
+            inherited_upgrade_insecure_navigations_set: HashSet::new(),
         };
 
         // Step 2. If opener is null, then set document to the second return value

@@ -600,6 +600,11 @@ impl HTMLIFrameElement {
             .get_name()
             .map(TracedDOMString::from);
 
+        let inherited_upgrade_insecure_navigations_set = window
+            .as_global_scope()
+            .upgrade_insecure_navigations_set()
+            .clone();
+
         let mut load_data = LoadData::new(
             // > initiator origin
             // >     document's origin
@@ -613,10 +618,7 @@ impl HTMLIFrameElement {
             creator_document.get_referrer_policy(),
             Some(window.as_global_scope().is_secure_context()),
             Some(creator_document.insecure_requests_policy()),
-            window
-                .as_global_scope()
-                .upgrade_insecure_navigations_set()
-                .clone(),
+            inherited_upgrade_insecure_navigations_set.clone(),
             creator_document.has_trustworthy_ancestor_or_current_origin(),
             self.sandboxing_flag_set(),
         );
@@ -665,6 +667,8 @@ impl HTMLIFrameElement {
             new_pipeline_id,
             browsing_context_id,
             sandboxing_flag_set: None,
+            user_content_manager_id: None,
+            inherited_upgrade_insecure_navigations_set,
         };
         let _document = create_a_new_browsing_context_and_document(
             cx,

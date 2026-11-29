@@ -1,8 +1,15 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use content_security_policy::sandboxing_directive::SandboxingFlagSet;
 use embedder_traits::ViewportDetails;
+use embedder_traits::user_contents::UserContentManagerId;
 use js::context::JSContext;
+use net_traits::request::UpgradeInsecureNavigations;
 use script_bindings::inheritance::Castable;
 use script_bindings::root::DomRoot;
 use script_bindings::str::DOMString;
@@ -32,6 +39,8 @@ pub(crate) struct InitialBrowsingContextDetails {
     pub(crate) new_pipeline_id: PipelineId,
     pub(crate) browsing_context_id: BrowsingContextId,
     pub(crate) sandboxing_flag_set: Option<SandboxingFlagSet>,
+    pub(crate) user_content_manager_id: Option<UserContentManagerId>,
+    pub(crate) inherited_upgrade_insecure_navigations_set: HashSet<UpgradeInsecureNavigations>,
 }
 
 /// <https://html.spec.whatwg.org/multipage/#creating-a-new-browsing-context>
@@ -112,6 +121,8 @@ pub(crate) fn create_a_new_browsing_context_and_document(
         details.browsing_context_id,
         details.opener,
         details.frame_name,
+        details.user_content_manager_id,
+        details.inherited_upgrade_insecure_navigations_set,
     );
 
     // Step 14. Let loadTimingInfo be a new document load timing info with its navigation start time set to the result of calling coarsen time with unsafeContextCreationTime and the new environment settings object's cross-origin isolated capability.

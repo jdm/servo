@@ -66,7 +66,7 @@ use net_traits::blob_url_store::UrlWithBlobClaim;
 use net_traits::fetch::fetch_controller::FetchController;
 use net_traits::image_cache::{ImageCacheFactory, ImageCacheResponseMessage};
 use net_traits::pub_domains::is_same_site;
-use net_traits::request::{Referrer, RequestId};
+use net_traits::request::{Referrer, RequestId, UpgradeInsecureNavigations};
 use net_traits::response::ResponseInit;
 use net_traits::{
     FetchMetadata, FetchResponseMsg, Metadata, NetworkError, ResourceFetchTiming, ResourceThreads,
@@ -1090,7 +1090,7 @@ impl ScriptThread {
             return;
         }
 
-            //println!("scheduling future render frame");
+        //println!("scheduling future render frame");
 
         debug!("Scheduling ScriptThread animation frame.");
         let trigger_script_thread_animation = self.needs_rendering_update.clone();
@@ -4788,10 +4788,27 @@ impl ScriptThread {
         browsing_context_id: BrowsingContextId,
         opener: Option<BrowsingContextId>,
         frame_name: Option<DOMString>,
+        user_content_manager_id: Option<UserContentManagerId>,
+        inherited_upgrade_insecure_navigations_set: HashSet<UpgradeInsecureNavigations>,
     ) -> DomRoot<Window> {
         with_optional_script_thread(|script_thread| {
             let script_thread = script_thread.expect("script thread must exist");
             let webview_state = script_thread.shared_webview_state(webview_state);
+
+            let (user_contents, user_stylesheets) = user_content_manager_id
+                .and_then(|user_content_manager_id| {
+                    script_thread
+                        .user_contents_for_manager_id
+                        .borrow()
+                        .get(&user_content_manager_id)
+                        .map(|script_thread_user_contents| {
+                            (
+                                script_thread_user_contents.user_scripts.clone(),
+                                script_thread_user_contents.user_stylesheets.clone(),
+                            )
+                        })
+                })
+                .unwrap_or_default();
 
             let font_context = Arc::new(FontContext::new(
                 script_thread.system_font_service.clone(),
@@ -4828,7 +4845,7 @@ impl ScriptThread {
                 time_profiler_chan: script_thread.senders.time_profiler_sender.clone(),
                 paint_api: script_thread.paint_api.clone(),
                 viewport_details: viewport_details,
-                user_stylesheets: Rc::new(vec![]), //XXXjdm
+                user_stylesheets,
                 theme: webview_state.theme.get(),
                 embedder_chan: script_thread.senders.pipeline_to_embedder_sender.clone(),
                 document_random_hasher_key,
@@ -4870,12 +4887,12 @@ impl ScriptThread {
                 script_thread.unminify_js,
                 script_thread.unminify_css,
                 script_thread.local_script_source.clone(),
-                Rc::new(vec![]), //XXXjdm
+                user_contents,
                 script_thread.player_context.clone(),
                 #[cfg(feature = "webgpu")]
                 script_thread.gpu_id_hub.clone(),
                 inherited_secure_context,
-                Default::default(), //XXXjdm
+                inherited_upgrade_insecure_navigations_set,
                 script_thread.this.clone(),
             );
 
