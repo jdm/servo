@@ -1658,6 +1658,7 @@ where
     ) {
         let (webview_id, source_pipeline_id, content) = message;
         trace_script_msg!(content, "{source_pipeline_id}: {content:?}");
+        trace!("{source_pipeline_id:?} {content:?}");
 
         match content {
             ScriptToConstellationMessage::CompleteMessagePortTransfer(router_id, ports) => {
