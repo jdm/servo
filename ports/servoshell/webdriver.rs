@@ -302,7 +302,6 @@ impl RunningAppState {
                     }
                 },
                 WebDriverCommandMsg::InputEvent(webview_id, input_event, response_sender) => {
-                    //println!("input event {:?} for {}", input_event, webview_id);
                     self.handle_webdriver_input_event(webview_id, input_event, response_sender);
                 },
                 WebDriverCommandMsg::ScriptCommand(_, ref webdriver_script_command) => {

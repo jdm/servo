@@ -1439,7 +1439,6 @@ impl Painter {
         self.webview_renderers
             .get_mut(&webview_id)
             .is_some_and(|webview_renderer| {
-                //println!("notifying renderer");
                 match &event.event {
                     InputEvent::MouseMove(event) => {
                         // We only track the last mouse move position for non-touch events.

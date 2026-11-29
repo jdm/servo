@@ -9,7 +9,7 @@ use content_security_policy::sandboxing_directive::SandboxingFlagSet;
 use embedder_traits::ViewportDetails;
 use embedder_traits::user_contents::UserContentManagerId;
 use js::context::JSContext;
-use net_traits::request::UpgradeInsecureNavigations;
+use net_traits::request::{InsecureRequestsPolicy, UpgradeInsecureNavigations};
 use script_bindings::inheritance::Castable;
 use script_bindings::root::DomRoot;
 use script_bindings::str::DOMString;
@@ -35,12 +35,14 @@ pub(crate) struct InitialBrowsingContextDetails {
     pub(crate) viewport_details: ViewportDetails,
     pub(crate) opener: Option<BrowsingContextId>,
     pub(crate) inherited_secure_context: Option<bool>,
+    pub(crate) inherited_insecure_requests_policy: Option<InsecureRequestsPolicy>,
     pub(crate) frame_name: Option<DOMString>,
     pub(crate) new_pipeline_id: PipelineId,
     pub(crate) browsing_context_id: BrowsingContextId,
     pub(crate) sandboxing_flag_set: Option<SandboxingFlagSet>,
     pub(crate) user_content_manager_id: Option<UserContentManagerId>,
     pub(crate) inherited_upgrade_insecure_navigations_set: HashSet<UpgradeInsecureNavigations>,
+    pub(crate) has_trustworthy_ancestor_origin: bool,
 }
 
 /// <https://html.spec.whatwg.org/multipage/#creating-a-new-browsing-context>
@@ -96,18 +98,21 @@ pub(crate) fn create_a_new_browsing_context_and_document(
     // * For the global this binding, use browsingContext's WindowProxy object.
 
     // Step 11. Let topLevelCreationURL be the return value of running these steps:
-    // Step 11.1. If embedder is non-null, then return embedder's relevant settings object's top-level creation URL.
-    // Step 11.2. If creator is non-null, then return creator's relevant settings object's top-level creation URL.
+    // Step 11.1. If embedder is non-null, then return embedder's relevant settings object's
+    //   top-level creation URL.
+    // Step 11.2. If creator is non-null, then return creator's relevant settings object's
+    //   top-level creation URL.
     // Step 11.3. Return about:blank.
     let top_level_creation_url = embedder
         .and_then(|embedder| embedder.global().top_level_creation_url())
         .or_else(|| creator.and_then(|creator| creator.global().top_level_creation_url()))
         .unwrap_or_else(|| about_blank.clone());
 
-    // Step 12. Let topLevelOrigin be origin if embedder is null; otherwise embedder's relevant settings object's top-level origin.
+    // Step 12. Let topLevelOrigin be origin if embedder is null; otherwise embedder's relevant
+    //  settings object's top-level origin.
     // TODO
-    // Step 13. Set up a window environment settings object with about:blank, realm execution context, null, topLevelCreationURL, and topLevelOrigin.
-    //let new_pipeline_id = new_pipeline_info.new_pipeline_id.clone();
+    // Step 13. Set up a window environment settings object with about:blank, realm execution
+    //   context, null, topLevelCreationURL, and topLevelOrigin.
     let window = ScriptThread::create_realm(
         cx,
         &*details.webview_state,
@@ -125,7 +130,9 @@ pub(crate) fn create_a_new_browsing_context_and_document(
         details.inherited_upgrade_insecure_navigations_set,
     );
 
-    // Step 14. Let loadTimingInfo be a new document load timing info with its navigation start time set to the result of calling coarsen time with unsafeContextCreationTime and the new environment settings object's cross-origin isolated capability.
+    // Step 14. Let loadTimingInfo be a new document load timing info with its navigation start time
+    //  set to the result of calling coarsen time with unsafeContextCreationTime and the new
+    //  environment settings object's cross-origin isolated capability.
     // TODO
 
     // Step 15. Let document be a new Document, with:
@@ -142,15 +149,15 @@ pub(crate) fn create_a_new_browsing_context_and_document(
         origin,
         IsHTMLDocument::HTMLDocument,
         "text/html".parse().ok(),
-        None,                          // last modified
-        DocumentActivity::FullyActive, //XXXjdm
+        None, // last modified
+        DocumentActivity::FullyActive,
         loader,
         creator.map(|creator| creator.url().as_str().to_owned()),
-        None,  /* status code */
-        true,  /* is about blank */
-        true,  /* allow declarative shadow roots */
-        None,  /* inherited insecure requests policy */
-        false, /* has trustworthy ancestor origin */
+        None, /* status code */
+        true, /* is about blank */
+        true, /* allow declarative shadow roots */
+        details.inherited_insecure_requests_policy,
+        details.has_trustworthy_ancestor_origin,
         ScriptThread::custom_element_reaction_stack(),
         sandbox_flags,
         details.new_pipeline_id,
@@ -161,15 +168,18 @@ pub(crate) fn create_a_new_browsing_context_and_document(
 
     ScriptThread::track_document(&document);
 
-    // Step 16. Let iframeReferrerPolicy be the result of determining the iframe element referrer policy given embedder.
+    // Step 16. Let iframeReferrerPolicy be the result of determining the iframe element referrer
+    //   policy given embedder.
     let iframe_referrer_policy = determine_iframe_element_referrer_policy(embedder);
 
-    // Step 17. Set document's internal ancestor origin objects list to the result of running the internal ancestor origin objects list creation steps given document and iframeReferrerPolicy.
+    // Step 17. Set document's internal ancestor origin objects list to the result of running the
+    //  internal ancestor origin objects list creation steps given document and iframeReferrerPolicy.
     document.set_internal_ancestor_origin_objects_list(
         document.internal_ancestor_origin_objects_list_creation_steps(&iframe_referrer_policy),
     );
 
-    // Step 18. Set document's ancestor origins list to the result of running the ancestor origins list creation steps given document.
+    // Step 18. Set document's ancestor origins list to the result of running the ancestor origins
+    //  list creation steps given document.
     document.set_ancestor_origins_list(&document.ancestor_origins_list_creation_steps(cx));
 
     // Step 19. If creator is non-null:
@@ -178,10 +188,13 @@ pub(crate) fn create_a_new_browsing_context_and_document(
     if let Some(creator) = creator {
         document.set_policy_container(creator.policy_container().clone());
     }
-    // Step 19.3. If creator's origin is same origin with creator's relevant settings object's top-level origin, then set document's opener policy to creator's browsing context's top-level browsing context's active document's opener policy.
+    // Step 19.3. If creator's origin is same origin with creator's relevant settings object's
+    //   top-level origin, then set document's opener policy to creator's browsing context's
+    //   top-level browsing context's active document's opener policy.
     // TODO
 
-    // Step 20. Assert: document's URL and document's relevant settings object's creation URL are about:blank.
+    // Step 20. Assert: document's URL and document's relevant settings object's creation URL
+    //   are about:blank.
     debug_assert!(document.url() == about_blank);
     debug_assert!(document.global().creation_url() == about_blank);
 
@@ -193,7 +206,6 @@ pub(crate) fn create_a_new_browsing_context_and_document(
 
     // Step 23. Make active document.
     // Note: already occurred in ScriptThread::create_realm.
-    //ScriptThread::make_active(&document);
 
     // Step 24. Completely finish loading document.
     document.completely_finish_loading();
@@ -208,12 +220,14 @@ pub(crate) fn create_a_new_auxiliary_browsing_context_and_document(
     opener: &Document,
     details: InitialBrowsingContextDetails,
 ) -> DomRoot<Document> {
-    // Step 1. Let openerTopLevelBrowsingContext be opener's top-level traversable's active browsing context.
+    // Step 1. Let openerTopLevelBrowsingContext be opener's top-level traversable's active
+    //   browsing context.
     // Step 2. Let group be openerTopLevelBrowsingContext's group.
     // Step 3. Assert: group is non-null, as navigating invokes this directly.
     // TODO
 
-    // Step 4. Let browsingContext and document be the result of creating a new browsing context and document with opener's active document, null, and group.
+    // Step 4. Let browsingContext and document be the result of creating a new browsing context
+    //   and document with opener's active document, null, and group.
     let document = create_a_new_browsing_context_and_document(cx, Some(opener), None, details);
 
     // Step 5. Set browsingContext's is auxiliary to true.
@@ -223,8 +237,10 @@ pub(crate) fn create_a_new_auxiliary_browsing_context_and_document(
     // Step 7. Set browsingContext's opener browsing context to opener.
     // Note: Already performed as part of create_a_new_browsing_context_and_document.
 
-    // Step 8. Set browsingContext's virtual browsing context group ID to openerTopLevelBrowsingContext's virtual browsing context group ID.
-    // Step 9. Set browsingContext's opener origin at creation to opener's active document's origin.
+    // Step 8. Set browsingContext's virtual browsing context group ID to
+    //   openerTopLevelBrowsingContext's virtual browsing context group ID.
+    // Step 9. Set browsingContext's opener origin at creation to opener's active
+    //   document's origin.
     // TODO
 
     // Step 10. Return browsingContext and document.
@@ -236,7 +252,8 @@ pub(crate) fn create_a_new_top_level_browsing_context_and_document(
     cx: &mut JSContext,
     details: InitialBrowsingContextDetails,
 ) -> DomRoot<Document> {
-    // Step 1. Let group and document be the result of creating a new browsing context group and document.
+    // Step 1. Let group and document be the result of creating a new browsing context group
+    //   and document.
     let document = create_a_new_browsing_context_and_document(cx, None, None, details);
 
     // Step 2. Return group's browsing context set[0] and document.

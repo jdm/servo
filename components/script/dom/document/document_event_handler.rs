@@ -1266,7 +1266,6 @@ impl DocumentEventHandler {
         hit_test_result: &HitTestResult,
         element: &Element,
     ) {
-        //println!("click in {:?}", self.window.upcast::<GlobalScope>().get_url());
         let Some(last_mouse_button_down_point) = self
             .button_click_state
             .safe_borrow_mut(cx.no_gc())
@@ -1292,7 +1291,6 @@ impl DocumentEventHandler {
                 input_event.active_keyboard_modifiers,
                 click_count,
             );
-            //println!("clicking on {:?}", element.TagName());
             let event = mouse_event.upcast::<Event>();
             event.dispatch(cx, element.upcast(), false);
             event.flags()

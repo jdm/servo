@@ -302,7 +302,6 @@ impl WebViewRenderer {
         parent_pipeline_id: Option<PipelineId>,
     ) {
         let pipeline_id = frame_tree.pipeline.id;
-        //println!("got frame tree for {:?}", pipeline_id);
         let pipeline_details = self.ensure_pipeline_details(pipeline_id);
         pipeline_details.pipeline = Some(frame_tree.pipeline.clone());
         pipeline_details.parent_pipeline_id = parent_pipeline_id;

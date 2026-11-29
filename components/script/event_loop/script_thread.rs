@@ -1090,8 +1090,6 @@ impl ScriptThread {
             return;
         }
 
-        //println!("scheduling future render frame");
-
         debug!("Scheduling ScriptThread animation frame.");
         let trigger_script_thread_animation = self.needs_rendering_update.clone();
         let timer_id = self.schedule_timer(TimerEventRequest {
@@ -1145,19 +1143,15 @@ impl ScriptThread {
         // that needs to be sorted out to fix this.
         let mut painters_generating_frames = FxHashSet::default();
         for pipeline_id in documents_in_order.iter() {
-            //println!("trying to update rendering for {:?}", pipeline_id);
             let Some(document) = self.documents.borrow().find_document(*pipeline_id) else {
                 continue;
             };
-            //println!("{}", document.browsing_context().unwrap().browsing_context_id());
 
             if !document.is_fully_active() {
-                //println!("not fully active");
                 continue;
             }
 
             if document.waiting_on_canvas_image_updates() {
-                //println!("canvas image");
                 continue;
             }
 
@@ -1177,7 +1171,6 @@ impl ScriptThread {
             //
             // This is implicitly the case when we call this method
             {
-                //println!("render blocked");
                 continue;
             }
 
@@ -1265,7 +1258,6 @@ impl ScriptThread {
             // document into a render-blocked state. If that's the case, then abort the
             // rendering process now.
             if document.is_render_blocked() {
-                //println!("render blocked");
                 continue;
             }
 
@@ -1276,8 +1268,6 @@ impl ScriptThread {
             // > doc and its node navigable to reflect the current state.
             if document.update_the_rendering(cx).0.needs_frame() {
                 painters_generating_frames.insert(document.webview_id().into());
-            } else {
-                //println!("do not need new frame");
             }
 
             // > 23. For each doc of docs, process top layer removals given doc.
@@ -1286,12 +1276,10 @@ impl ScriptThread {
 
         let should_generate_frame = !painters_generating_frames.is_empty();
         if should_generate_frame {
-            //println!("generating frame");
             self.paint_api
                 .generate_frame(painters_generating_frames.into_iter().collect());
-        } else {
-            //println!("not generating a frame");
         }
+
 
         // Perform a microtask checkpoint as the specifications says that *update the rendering*
         // should be run in a task and a microtask checkpoint is always done when running tasks.
@@ -1326,7 +1314,6 @@ impl ScriptThread {
         // necessary, just exit early and schedule the next rendering update
         // when it becomes necessary.
         if !needs_rendering_update && !running_animations {
-            //println!("not scheduling render opportunity");
             return;
         }
 
@@ -1334,7 +1321,6 @@ impl ScriptThread {
         // produced a display list, rely on the renderer to inform us of the
         // next animation tick / rendering opportunity.
         if running_animations && built_any_display_lists {
-            //println!("waiting for next animation tick");
             return;
         }
 
@@ -2851,7 +2837,7 @@ impl ScriptThread {
         }
     }
 
-    pub(crate) fn spawn_pipeline(&self, cx: &mut JSContext, new_pipeline_info: NewPipelineInfo) {
+    fn spawn_pipeline(&self, cx: &mut JSContext, new_pipeline_info: NewPipelineInfo) {
         self.profile_event(
             ScriptThreadEventCategory::SpawnPipeline,
             Some(new_pipeline_info.new_pipeline_id),
@@ -4897,10 +4883,15 @@ impl ScriptThread {
             );
 
             #[cfg(feature = "devtools")]
-            if script_thread.senders.devtools_server_sender.is_some() &&
-                let Some(debugger_global) = &script_thread.debugger_global
             {
-                debugger_global.fire_add_debuggee(cx, window.upcast(), new_pipeline_id, None);
+                if script_thread.senders.devtools_server_sender.is_some() &&
+                    let Some(debugger_global) = &script_thread.debugger_global
+                {
+                    debugger_global.fire_add_debuggee(cx, window.upcast(), new_pipeline_id, None);
+                }
+
+                script_thread.devtools_state
+                    .notify_pipeline_created(new_pipeline_id);
             }
 
             let iframe = parent_info.and_then(|parent_id| {

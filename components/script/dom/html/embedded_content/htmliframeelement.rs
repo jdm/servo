@@ -669,6 +669,9 @@ impl HTMLIFrameElement {
             sandboxing_flag_set: None,
             user_content_manager_id: None,
             inherited_upgrade_insecure_navigations_set,
+            has_trustworthy_ancestor_origin: creator_document
+                .has_trustworthy_ancestor_or_current_origin(),
+            inherited_insecure_requests_policy: Some(creator_document.insecure_requests_policy()),
         };
         let _document = create_a_new_browsing_context_and_document(
             cx,
@@ -680,8 +683,6 @@ impl HTMLIFrameElement {
         // Step 7. Let navigable be a new navigable.
         // Step 8. Initialize the navigable navigable given documentState and parentNavigable.
         // TODO
-
-        // TODO: notify devtools like ScriptThread::spawn_pipeline
     }
 
     fn destroy_nested_browsing_context(&self) {
@@ -1093,7 +1094,8 @@ impl HTMLIFrameElementMethods<crate::DomTypeHolder> for HTMLIFrameElement {
         // Note that this lookup will fail if the document is dissimilar-origin,
         // so we should return None in that case.
         let document = ScriptThread::find_document(pipeline_id)?;
-        // Step 3. If document's origin and container's node document's origin are not same origin-domain, then return null.
+        // Step 3. If document's origin and container's node document's origin are not same
+        //   origin-domain, then return null.
         if !self
             .owner_document()
             .origin()

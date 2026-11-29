@@ -439,7 +439,6 @@ impl Paint {
                 }
             },
             PaintMessage::SetFrameTreeForWebView(webview_id, frame_tree) => {
-                //println!("setting frame tree for {:?}", webview_id);
                 if let Some(mut painter) = self.maybe_painter_mut(webview_id.into()) {
                     painter.set_frame_tree_for_webview(&frame_tree);
                 }
@@ -458,7 +457,6 @@ impl Paint {
                 unreachable!("New WebRender frames should be handled in the caller.");
             },
             PaintMessage::SendInitialTransaction(webview_id, pipeline_id) => {
-                //println!("initial transaction for {:?} {:?}", webview_id, pipeline_id);
                 if let Some(mut painter) = self.maybe_painter_mut(webview_id.into()) {
                     painter.send_initial_pipeline_transaction(webview_id, pipeline_id);
                 }
@@ -498,7 +496,6 @@ impl Paint {
                 display_list_info_receiver,
                 display_list_data_receiver,
             } => {
-                //println!("display list for {:?}", webview_id);
                 if let Some(mut painter) = self.maybe_painter_mut(webview_id.into()) {
                     painter.handle_new_display_list(
                         webview_id,

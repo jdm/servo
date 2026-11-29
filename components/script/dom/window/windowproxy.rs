@@ -238,7 +238,6 @@ impl WindowProxy {
 
             // Create a new browsing context.
 
-            //let current = Some(window.upcast::<GlobalScope>().pipeline_id());
             let current = pipeline_id;
             let window_proxy = Box::new(WindowProxy::new_inherited(
                 browsing_context_id,
@@ -398,6 +397,8 @@ impl WindowProxy {
             sandboxing_flag_set: Some(sandboxing_flag_set),
             user_content_manager_id: response.user_content_manager_id,
             inherited_upgrade_insecure_navigations_set: HashSet::new(),
+            has_trustworthy_ancestor_origin: false,
+            inherited_insecure_requests_policy: None,
         };
 
         // Step 2. If opener is null, then set document to the second return value
