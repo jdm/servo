@@ -2999,7 +2999,7 @@ impl Window {
         ) {
             return;
         }
-        self.allow_layout_if_necessary(cx);
+        self.allow_layout_if_necessary(cx, true);
     }
 
     /// Block layout for this `Window` until parsing is done. If parsing takes a long time,
@@ -3018,7 +3018,7 @@ impl Window {
 
     /// Inform the [`Window`] that layout is allowed either because `load` has happened
     /// or because parsing the `<body>` took so long that we cannot wait any longer.
-    pub(crate) fn allow_layout_if_necessary(&self, cx: &mut JSContext) {
+    pub(crate) fn allow_layout_if_necessary(&self, cx: &mut JSContext, force_reflow: bool) {
         if matches!(self.layout_blocker.get(), LayoutBlocker::NotBlocked) {
             return;
         }
@@ -3036,6 +3036,9 @@ impl Window {
         // iframe size updates.
         //
         // See <https://github.com/servo/servo/issues/14719>
+        if !force_reflow {
+            return;
+        }
         let document = self.Document();
         if !document.is_render_blocked() && document.update_the_rendering(cx).0.needs_frame() {
             self.paint_api()

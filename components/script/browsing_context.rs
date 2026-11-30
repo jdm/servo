@@ -164,7 +164,7 @@ pub(crate) fn create_a_new_browsing_context_and_document(
         window.layout().image_cache(),
     );
     window.init_document(&document);
-    window.allow_layout_if_necessary(cx);
+    window.allow_layout_if_necessary(cx, true);
 
     ScriptThread::track_document(&document);
 

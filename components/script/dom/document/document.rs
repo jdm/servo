@@ -2363,7 +2363,7 @@ impl Document {
                 // We finished loading the page, so if the `Window` is still waiting for
                 // the first layout, allow it.
                 if self.has_browsing_context && self.is_fully_active() {
-                    self.window().allow_layout_if_necessary(cx);
+                    self.window().allow_layout_if_necessary(cx, true);
                 }
 
                 // Deferred scripts have to wait for page to finish loading,
@@ -3133,14 +3133,7 @@ impl Document {
                 }));
         }
 
-        if !self.is_safe_to_run_script_or_layout() {
-            let doc = DomRoot::from_ref(self);
-            self.add_delayed_task(task!(allow_layout: |cx, doc: DomRoot<Document>| {
-                doc.window().allow_layout_if_necessary(cx);
-            }));
-        } else {
-            self.window().allow_layout_if_necessary(cx);
-        }
+        self.window().allow_layout_if_necessary(cx, false);
     }
 
     /// <https://html.spec.whatwg.org/multipage/#abort-a-document-and-its-descendants>
