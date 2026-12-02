@@ -348,6 +348,7 @@ impl RefreshRedirectDue {
         navigate(
             cx,
             window,
+            Some(&window.Document()),
             NavigationHistoryBehavior::Replace,
             false,
             load_data,

@@ -1167,7 +1167,8 @@ impl HTMLFormElement {
             // 4.1 Set the form's planned navigation to null.
             // Note: we implement the equivalent by incrementing the counter above,
             // and checking it here.
-            if planned_navigation != form.root().planned_navigation.get() {
+            let form = form.root();
+            if planned_navigation != form.planned_navigation.get() {
                 return;
             }
 
@@ -1181,6 +1182,7 @@ impl HTMLFormElement {
             navigate(
                 cx,
                 &window.root(),
+                Some(&*form.owner_document()),
                 history_handling,
                 false,
                 load_data,

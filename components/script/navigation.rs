@@ -39,8 +39,9 @@ use url::Position;
 
 use crate::dom::bindings::codegen::Bindings::HTMLIFrameElementBinding::HTMLIFrameElementMethods;
 use crate::dom::bindings::codegen::Bindings::WindowBinding::WindowMethods;
+use crate::dom::bindings::reflector::DomGlobal;
 use crate::dom::bindings::refcounted::Trusted;
-use crate::dom::document::AbortReason;
+use crate::dom::document::{Document, AbortReason};
 use crate::dom::element::Element;
 use crate::dom::html::htmliframeelement::HTMLIFrameElement;
 use crate::dom::node::node::NodeTraits;
@@ -375,6 +376,7 @@ fn navigate_to_fragment(
 pub(crate) fn navigate(
     cx: &mut JSContext,
     window: &Window,
+    source_document: Option<&Document>,
     history_handling: NavigationHistoryBehavior,
     force_reload: bool,
     mut load_data: LoadData,
@@ -388,15 +390,33 @@ pub(crate) fn navigate(
     }
 
     // Step 2. Let sourceSnapshotParams be the result of snapshotting source snapshot params given sourceDocument.
+    let source_snapshot_params = snapshot_source_snapshot_params(source_document);
     // TODO: Fully implement 'sourceSnaphotParams'. For now, we only store the parameters that we
     // care about directly in 'LoadData'.
-    load_data.has_transient_activation = window.has_transient_activation();
+    load_data.has_transient_activation = source_snapshot_params.has_transient_activation;
 
     // Step 3. Let initiatorOriginSnapshot be sourceDocument's origin.
-    let initiator_origin_snapshot = &load_data.load_origin;
+    let initiator_origin_snapshot = &load_data.load_origin; //XXXjdm
 
     // TODO: Important re security. See https://github.com/servo/servo/issues/23373
     // Step 5. check that the source browsing-context is "allowed to navigate" this window.
+    if let Some(source_document) = source_document {
+        // Step 6.2. If sourceDocument's node navigable is not allowed by sandboxing to navigate navigable given sourceSnapshotParams:
+        let Some(source_navigable) = source_document.browsing_context() else {
+            return;
+        };
+        if !allowed_by_sandbox_to_navigate(
+            &source_navigable,
+            &window.window_proxy(),
+            &source_snapshot_params,
+        ) {
+            // Step 6.3. If exceptionsEnabled is true, then throw a "SecurityError" DOMException.
+            // TODO
+
+            // Step 6.4. Return.
+            return;
+        }
+    }
 
     // Step 4 and 5
     let pipeline_id = window.pipeline_id();
@@ -632,4 +652,114 @@ pub(crate) fn snapshot_target_snapshot_params(navigable: &WindowProxy) -> Target
         sandboxing_flags,
         iframe_element_referrer_policy,
     }
+}
+
+/// <https://html.spec.whatwg.org/multipage/#source-snapshot-params>
+pub(crate) struct SourceSnapshotParams {
+    // TODO: remaining fields of the spec type
+    pub(crate) has_transient_activation: bool,
+    pub(crate) sandboxing_flags: SandboxingFlagSet,
+}
+
+/// <https://html.spec.whatwg.org/multipage/#snapshotting-source-snapshot-params>
+pub(crate) fn snapshot_source_snapshot_params(document: Option<&Document>) -> SourceSnapshotParams {
+    let Some(document) = document else {
+        // Step 1. If sourceDocument is null, then return a new source snapshot params with
+        //   has transient activation: true
+        //   sandboxing flags: an empty sandboxing flag set
+        //   allows downloading: true
+        //   fetch client: null
+        //   source policy container: a new policy container
+        return SourceSnapshotParams {
+            has_transient_activation: true,
+            sandboxing_flags: SandboxingFlagSet::empty(),
+        };
+    };
+
+    // Step 2. Return a new source snapshot params with
+    //   has transient activation:
+    //     true if sourceDocument's relevant global object has transient activation; otherwise false
+    //   sandboxing flags: sourceDocument's active sandboxing flag set
+    //   allows downloading: false if sourceDocument's active sandboxing flag set has the sandboxed
+    //     downloads browsing context flag set; otherwise true
+    //   fetch client: sourceDocument's relevant settings object
+    //   source policy container: a clone of sourceDocument's policy container
+    SourceSnapshotParams {
+        has_transient_activation: document.global().as_window().has_transient_activation(),
+        sandboxing_flags: document.active_sandboxing_flag_set(),
+    }
+}
+
+/// <https://html.spec.whatwg.org/multipage/#allowed-to-navigate>
+pub(crate) fn allowed_by_sandbox_to_navigate(
+    source: &WindowProxy,
+    target: &WindowProxy,
+    source_snapshot_params: &SourceSnapshotParams,
+) -> bool {
+    // Step 1. If source is target, then return true.
+    if source == target {
+        return true;
+    }
+
+    // Step 2. If source is an ancestor of target, then return true.
+    let mut candidate = Some(target);
+    while let Some(current) = candidate {
+        if source == current {
+            return true;
+        }
+        candidate = current.parent();
+    }
+
+    // Step 3. If target is an ancestor of source:
+    let mut is_ancestor = false;
+    let mut candidate = Some(source);
+    while let Some(current) = candidate {
+        if target == current {
+            is_ancestor = true;
+            break;
+        }
+        candidate = current.parent();
+    }
+
+    if is_ancestor {
+        // Step 3.1. If target is not a top-level traversable, then return true.
+        if !target.is_top_level() {
+            return true;
+        }
+
+        // Step 3.2. If sourceSnapshotParams's has transient activation is true, and sourceSnapshotParams's sandboxing flags's sandboxed top-level navigation with user activation browsing context flag is set, then return false.
+        if source_snapshot_params.has_transient_activation && source_snapshot_params.sandboxing_flags.contains(SandboxingFlagSet::SANDBOXED_TOP_LEVEL_NAVIGATION_WITH_USER_ACTIVATION_BROWSING_CONTEXT_FLAG) {
+            return false;
+        }
+
+        // Step 3.3. If sourceSnapshotParams's has transient activation is false, and sourceSnapshotParams's sandboxing flags's sandboxed top-level navigation without user activation browsing context flag is set, then return false.
+        if !source_snapshot_params.has_transient_activation && source_snapshot_params.sandboxing_flags.contains(SandboxingFlagSet::SANDBOXED_TOP_LEVEL_NAVIGATION_WITHOUT_USER_ACTIVATION_BROWSING_CONTEXT_FLAG) {
+            return false;
+        }
+
+        // Step 3.4. Return true.
+        return true;
+    }
+
+    // Step 4. If target is a top-level traversable:
+    if target.is_top_level() {
+        // Step 4.1. If source is the one permitted sandboxed navigator of target, then return true.
+        // TODO
+
+        // Step 4.2. If sourceSnapshotParams's sandboxing flags's sandboxed navigation browsing context flag is set, then return false.
+        if source_snapshot_params.sandboxing_flags.contains(SandboxingFlagSet::SANDBOXED_NAVIGATION_BROWSING_CONTEXT_FLAG) {
+            return false;
+        }
+
+        // Step 4.3. Return true.
+        return true;
+    }
+
+    // Step 5. If sourceSnapshotParams's sandboxing flags's sandboxed navigation browsing context flag is set, then return false.
+    if source_snapshot_params.sandboxing_flags.contains(SandboxingFlagSet::SANDBOXED_NAVIGATION_BROWSING_CONTEXT_FLAG) {
+        return false;
+    }
+
+    // Step 6. Return true.
+    true
 }

@@ -114,8 +114,8 @@ impl Location {
         let navigable_document = navigable.Document();
         // Step 2. Let sourceDocument be the incumbent global object's associated Document.
         let incumbent_global = GlobalScope::incumbent().expect("no incumbent global object");
-        let mut load_data = incumbent_global
-            .as_window()
+        let incumbent_window = incumbent_global.as_window();
+        let mut load_data = incumbent_window
             .load_data_for_document(url, incumbent_global.pipeline_id());
         load_data.about_base_url = navigable_document.about_base_url();
         // Step 3. If location's relevant Document is not yet completely loaded,
@@ -128,7 +128,7 @@ impl Location {
             history_handling
         };
         // Step 4. Navigate navigable to url using sourceDocument, with exceptionsEnabled set to true and historyHandling set to historyHandling.
-        navigate(cx, navigable, history_handling, false, load_data);
+        navigate(cx, navigable, Some(&*incumbent_window.Document()), history_handling, false, load_data);
     }
 
     /// Navigate the relevant `Document`'s browsing context.
@@ -205,7 +205,7 @@ impl Location {
             source_document.has_trustworthy_ancestor_origin(),
             source_document.creation_sandboxing_flag_set_considering_parent_iframe(),
         );
-        navigate(cx, window, history_handling, reload_triggered, load_data);
+        navigate(cx, window, Some(&*source_document), history_handling, reload_triggered, load_data);
     }
 
     /// Get if this `Location`'s [relevant `Document`][1] is non-null.
