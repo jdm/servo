@@ -94,7 +94,7 @@ use crate::dom::node::node::NodeTraits;
 use crate::dom::window::Window;
 use crate::event_loop::script_thread::ScriptThread;
 use crate::event_loop::script_window_proxies::ScriptWindowProxies;
-use crate::navigation::navigate;
+use crate::navigation::{allowed_by_sandbox_to_navigate, navigate, snapshot_source_snapshot_params, SourceSnapshotParams};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum WindowOpenType {
@@ -337,6 +337,10 @@ impl WindowProxy {
                 .init_reflector::<WindowProxy>(js_proxy.get());
             DomRoot::from_ref(&*Box::into_raw(window_proxy))
         }
+    }
+
+    pub(crate) fn is_top_level(&self) -> bool {
+        self.parent.is_none()
     }
 
     /// <https://html.spec.whatwg.org/multipage/#creating-a-new-top-level-traversable>
@@ -651,6 +655,7 @@ impl WindowProxy {
                 navigate(
                     cx,
                     target_window,
+                    Some(&*source_document),
                     NavigationHistoryBehavior::Replace,
                     false,
                     load_data,
@@ -669,6 +674,7 @@ impl WindowProxy {
                 navigate(
                     cx,
                     target_window,
+                    Some(&*source_document),
                     NavigationHistoryBehavior::Push,
                     false,
                     load_data,
@@ -853,11 +859,12 @@ impl WindowProxy {
     /// <https://html.spec.whatwg.org/multipage/#find-a-navigable-by-target-name>
     fn find_navigable_by_target_name(&self, name: &DOMString) -> Option<DomRoot<WindowProxy>> {
         // Step 1. Let currentDocument be currentNavigable's active document.
-        //
+        let current_document = self.document();
+
         // Step 2. Let sourceSnapshotParams be the result of snapshotting source snapshot
         // params given currentDocument.
-        // TODO: This is unimplemented.
-        //
+        let source_snapshot_params = snapshot_source_snapshot_params(current_document.as_deref());
+
         // Step 3. Let subtreesToSearch be an implementation-defined choice of one of the
         // following:
         //     - « currentNavigable's traversable navigable, currentNavigable »
@@ -884,7 +891,7 @@ impl WindowProxy {
             // Step 4.2. For each navigable of the inclusive descendant navigables of
             // documentToSearch:
             if let Some(result) =
-                subtree_to_search.find_navigable_by_target_name_in_descendants(name)
+                subtree_to_search.find_navigable_by_target_name_in_descendants(name, self, &source_snapshot_params)
             {
                 return Some(result);
             }
@@ -931,7 +938,7 @@ impl WindowProxy {
             // navigable given sourceSnapshotParams, then optionally continue.
             // Step 7.3.3 If navigable's target name is name, then return navigable.
             // These steps are handled by `find_navigable_by_target_name_in_descendants`.
-            if let Some(result) = window_proxy.find_navigable_by_target_name_in_descendants(name) {
+            if let Some(result) = window_proxy.find_navigable_by_target_name_in_descendants(name, self, &source_snapshot_params) {
                 return Some(result);
             }
         }
@@ -944,6 +951,8 @@ impl WindowProxy {
     fn find_navigable_by_target_name_in_descendants(
         &self,
         name: &DOMString,
+        source: &WindowProxy,
+        source_snapshot_params: &SourceSnapshotParams
     ) -> Option<DomRoot<WindowProxy>> {
         // Never traverse or return a `WindowProxy` with a discarded browsing context.
         if self.is_browsing_context_discarded() {
@@ -952,7 +961,9 @@ impl WindowProxy {
 
         // Step 4.2.1 If currentNavigable is not allowed by sandboxing to navigate
         // navigable given sourceSnapshotParams, then optionally continue.
-        // TODO: This is unimplemented.
+        if !allowed_by_sandbox_to_navigate(source, self, source_snapshot_params) {
+            return None;
+        }
 
         // Step 4.2.2. If navigable's target name is name, then return navigable.
         if self.get_name() == *name {
@@ -967,7 +978,7 @@ impl WindowProxy {
                 .and_then(|browsing_context_id| {
                     self.script_window_proxies
                         .find_window_proxy(browsing_context_id)?
-                        .find_navigable_by_target_name_in_descendants(name)
+                        .find_navigable_by_target_name_in_descendants(name, source, source_snapshot_params)
                 })
         })
     }
