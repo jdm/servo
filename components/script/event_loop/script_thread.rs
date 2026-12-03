@@ -2837,6 +2837,7 @@ impl ScriptThread {
         let new_has_system_focus = new_state.has_system_focus.get();
         let system_focus_changed =
             webview_state.has_system_focus.replace(new_has_system_focus) != new_has_system_focus;
+        debug!("webview state change for {:?}: {}", new_state.id, system_focus_changed);
 
         if !theme_changed && !system_focus_changed {
             return;

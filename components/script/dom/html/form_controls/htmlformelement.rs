@@ -1213,6 +1213,7 @@ impl HTMLFormElement {
         // given the form element and the following steps:
         let form = Trusted::new(self);
         let window = Trusted::new(target);
+        let owner_doc = Trusted::new(&*self.owner_document());
         let task = task!(navigate_to_form_planned_navigation: move |cx| {
             // 4.1 Set the form's planned navigation to null.
             // Note: we implement the equivalent by incrementing the counter above,
@@ -1232,7 +1233,7 @@ impl HTMLFormElement {
             navigate(
                 cx,
                 &window.root(),
-                Some(&*form.owner_document()),
+                Some(&owner_doc.root()),
                 history_handling,
                 false,
                 load_data,

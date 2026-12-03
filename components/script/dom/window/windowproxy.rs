@@ -48,6 +48,7 @@ use script_bindings::codegen::GenericBindings::WindowBinding::{
     self, GetProtoObject, WindowMethods,
 };
 use script_bindings::conversions::jsid_to_string;
+use script_bindings::dom::MutNullableDom;
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::js::{GetPropertyKeys, JS_GetOwnPropertyDescriptorById};
 use script_bindings::proxyhandler::{
@@ -175,6 +176,8 @@ pub(crate) struct WindowProxy {
     /// The window proxies the script thread knows.
     #[conditional_malloc_size_of]
     script_window_proxies: Rc<ScriptWindowProxies>,
+
+    permitted_sandbox_navigator: MutNullableDom<WindowProxy>,
 }
 
 impl WindowProxy {
@@ -207,6 +210,7 @@ impl WindowProxy {
             creator_url: creator.url,
             creator_origin: creator.origin,
             script_window_proxies: ScriptThread::window_proxies(),
+            permitted_sandbox_navigator: Default::default(),
         }
     }
 
@@ -337,6 +341,10 @@ impl WindowProxy {
                 .init_reflector::<WindowProxy>(js_proxy.get());
             DomRoot::from_ref(&*Box::into_raw(window_proxy))
         }
+    }
+
+    pub(crate) fn permitted_sandbox_navigator(&self) -> Option<DomRoot<WindowProxy>> {
+        self.permitted_sandbox_navigator.get()
     }
 
     pub(crate) fn is_top_level(&self) -> bool {
@@ -647,7 +655,7 @@ impl WindowProxy {
                 // with referrerPolicy set to referrerPolicy and exceptionsEnabled set to true.
                 // FIXME: exceptionsEnabled not used.
                 let mut load_data =
-                    target_window.load_data_for_document(url_record, source_document.pipeline_id());
+                    source_document.window().load_data_for_document(url_record, source_document.pipeline_id());
                 load_data.referrer = referrer;
                 load_data.referrer_policy = referrer_policy;
                 load_data.has_trustworthy_ancestor_origin = has_trustworthy_ancestor_origin;
@@ -668,7 +676,7 @@ impl WindowProxy {
             // and exceptionsEnabled set to true.
             if let Some(url_record) = url_record {
                 let mut load_data =
-                    target_window.load_data_for_document(url_record, target_window.pipeline_id());
+                    source_document.window().load_data_for_document(url_record, target_window.pipeline_id());
                 load_data.referrer = referrer;
                 load_data.referrer_policy = referrer_policy;
                 navigate(
@@ -807,7 +815,7 @@ impl WindowProxy {
         let sandboxing_flag_set = current_document.active_sandboxing_flag_set();
         let propagate_sandbox = sandboxing_flag_set
             .contains(SandboxingFlagSet::SANDBOX_PROPOGATES_TO_AUXILIARY_BROWSING_CONTEXTS_FLAG);
-        let sandboxing_flag_set = if propagate_sandbox {
+        let new_sandboxing_flag_set = if propagate_sandbox {
             sandboxing_flag_set
         } else {
             SandboxingFlagSet::empty()
@@ -826,25 +834,31 @@ impl WindowProxy {
                 true,
                 target_name,
                 &current_document,
-                sandboxing_flag_set,
+                new_sandboxing_flag_set,
             )
         } else {
             // Substep 8. Otherwise:
             // Substep 8.1. Set chosen to the result of creating a new top-level traversable given
             // currentNavigable's active browsing context, targetName, and currentNavigable.
             // TODO: instead of the boolean, pass the browsing context here
-            self.creating_a_new_top_level_traversable(
+            let chosen = self.creating_a_new_top_level_traversable(
                 cx,
                 false,
                 target_name,
                 &current_document,
-                sandboxing_flag_set,
-            )
+                new_sandboxing_flag_set,
+            );
 
             // Substep 8.2. If sandboxingFlagSet's sandboxed navigation browsing context flag is set,
             // then set chosen's active browsing context's one permitted sandboxed navigator
             // to currentNavigable's active browsing context.
-            // TODO
+            if sandboxing_flag_set.contains(SandboxingFlagSet::SANDBOXED_NAVIGATION_BROWSING_CONTEXT_FLAG) {
+                if let Some(ref chosen) = chosen {
+                    chosen.permitted_sandbox_navigator.set(Some(self));
+                }
+            }
+
+            chosen
         };
 
         // Substep 10. Set chosen's is created by web content to true.
