@@ -390,7 +390,13 @@ pub(crate) fn navigate(
     }
 
     // Step 2. Let sourceSnapshotParams be the result of snapshotting source snapshot params given sourceDocument.
-    let source_snapshot_params = snapshot_source_snapshot_params(source_document);
+    let mut source_snapshot_params = snapshot_source_snapshot_params(source_document);
+    // For the case where a sandboxed document is opening a non-sandboxed window,
+    // the sandbox flag checks based on the source document do not make sense.
+    // We already have logic that determines whether the sandbox propagates when
+    // setting up the LoadData, so reuse the flags from that instead.
+    // <https://github.com/whatwg/html/issues/13334>
+    source_snapshot_params.sandboxing_flags = load_data.creation_sandboxing_flag_set;
     // TODO: Fully implement 'sourceSnaphotParams'. For now, we only store the parameters that we
     // care about directly in 'LoadData'.
     load_data.has_transient_activation = source_snapshot_params.has_transient_activation;
@@ -410,6 +416,7 @@ pub(crate) fn navigate(
             &window.window_proxy(),
             &source_snapshot_params,
         ) {
+            println!("sandbox disallowed!");
             // Step 6.3. If exceptionsEnabled is true, then throw a "SecurityError" DOMException.
             // TODO
 
@@ -744,7 +751,9 @@ pub(crate) fn allowed_by_sandbox_to_navigate(
     // Step 4. If target is a top-level traversable:
     if target.is_top_level() {
         // Step 4.1. If source is the one permitted sandboxed navigator of target, then return true.
-        // TODO
+        if Some(source) == target.permitted_sandbox_navigator().as_deref() {
+            return true;
+        }
 
         // Step 4.2. If sourceSnapshotParams's sandboxing flags's sandboxed navigation browsing context flag is set, then return false.
         if source_snapshot_params.sandboxing_flags.contains(SandboxingFlagSet::SANDBOXED_NAVIGATION_BROWSING_CONTEXT_FLAG) {

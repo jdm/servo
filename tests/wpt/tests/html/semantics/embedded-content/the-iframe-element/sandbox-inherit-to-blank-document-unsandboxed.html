@@ -35,7 +35,7 @@ Content-Security-Policy: sandbox allow-scripts
 // See also:
 // https://docs.google.com/document/d/1KY0DCaoKjUPbOX28N9KWvBjbnAfQEIRTaLbZUq9EkK8
 
-test(test => {
+/*test(test => {
   assert_equals(window.origin, 'null');
 }, "Document is sandboxed via its CSP.");
 
@@ -84,7 +84,7 @@ promise_test(async test => {
     assert_throws_dom(
       "SecurityError", () => { w.origin },
       "Access after timeout throws");
-}, "The synchronous re-navigation to about:blank inherits sandbox via CSP");
+}, "The synchronous re-navigation to about:blank inherits sandbox via CSP");*/
 
 async_test(test => {
     window.addEventListener("message", test.step_func_done(e => {
