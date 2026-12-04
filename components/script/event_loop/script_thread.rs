@@ -3291,7 +3291,27 @@ impl ScriptThread {
         };
 
         let load = self.incomplete_loads.borrow_mut().remove(idx);
-        metadata.map(|meta| self.load(cx, meta, load, origin, inherited_cookie_url))
+        //metadata.map(|meta| self.load(cx, meta, load, origin, inherited_cookie_url))
+
+        self.senders
+            .pipeline_to_constellation_sender
+            .send((
+                webview_id,
+                load.pipeline_id,
+                ScriptToConstellationMessage::SetFinalUrl(metadata.as_ref().unwrap().final_url.clone()),
+            ))
+            .unwrap();
+
+        self.senders
+            .pipeline_to_constellation_sender
+            .send((
+                webview_id,
+                load.pipeline_id,
+                ScriptToConstellationMessage::ActivateDocument,
+            ))
+            .unwrap();
+
+        None
     }
 
     /// Handles a request for the window title.
@@ -4190,6 +4210,18 @@ impl ScriptThread {
             incomplete.parent_info,
             incomplete.target_snapshot_params,
             source_origin,
+            incomplete.browsing_context_id,
+            incomplete.load_data.has_trustworthy_ancestor_origin,
+            incomplete.load_data.inherited_insecure_requests_policy,
+            incomplete.viewport_details,
+            incomplete.load_data.inherited_secure_context,
+            incomplete.load_data.inherited_upgrade_insecure_navigations_set.clone(),
+            incomplete.opener,
+            incomplete.navigation_start,
+            incomplete.frame_name.clone(),
+            incomplete.user_content_manager_id,
+            self.resource_threads.clone(),
+            incomplete.webview_state.clone(),
         );
         self.incomplete_parser_contexts
             .0
@@ -4416,6 +4448,18 @@ impl ScriptThread {
             incomplete.parent_info,
             incomplete.target_snapshot_params,
             source_origin,
+            incomplete.browsing_context_id,
+            incomplete.load_data.has_trustworthy_ancestor_origin,
+            incomplete.load_data.inherited_insecure_requests_policy,
+            incomplete.viewport_details,
+            incomplete.load_data.inherited_secure_context,
+            incomplete.load_data.inherited_upgrade_insecure_navigations_set.clone(),
+            incomplete.opener,
+            incomplete.navigation_start,
+            incomplete.frame_name.clone(),
+            incomplete.user_content_manager_id,
+            self.resource_threads.clone(),
+            incomplete.webview_state.clone(),
         );
 
         let mut meta = Metadata::default(incomplete.load_data.url.clone());
@@ -4433,8 +4477,8 @@ impl ScriptThread {
         let about_base_url = incomplete.load_data.about_base_url.clone();
         self.incomplete_loads.borrow_mut().push(incomplete);
 
-        context.set_inherited_cookie_url(inherited_cookie_url);
         context.process_response(self, cx, Ok(FetchMetadata::Unfiltered(meta)));
+        context.set_inherited_cookie_url(inherited_cookie_url);
         context.set_policy_container(policy_container);
         context.set_about_base_url(about_base_url);
         context.process_response_chunk(cx, chunk.into());
@@ -4469,7 +4513,6 @@ impl ScriptThread {
         let parent_info = incomplete.parent_info;
         let about_base_url = incomplete.load_data.about_base_url.clone();
         let target_snapshot_params = incomplete.target_snapshot_params;
-        self.incomplete_loads.borrow_mut().push(incomplete);
 
         let mut context = ParserContext::new(
             webview_id,
@@ -4479,8 +4522,23 @@ impl ScriptThread {
             parent_info,
             target_snapshot_params,
             source_origin,
+            incomplete.browsing_context_id,
+            incomplete.load_data.has_trustworthy_ancestor_origin,
+            incomplete.load_data.inherited_insecure_requests_policy,
+            incomplete.viewport_details,
+            incomplete.load_data.inherited_secure_context,
+            incomplete.load_data.inherited_upgrade_insecure_navigations_set.clone(),
+            incomplete.opener,
+            incomplete.navigation_start,
+            incomplete.frame_name.clone(),
+            incomplete.user_content_manager_id,
+            self.resource_threads.clone(),
+            incomplete.webview_state.clone(),
         );
         context.set_inherited_cookie_url(inherited_cookie_url);
+
+        self.incomplete_loads.borrow_mut().push(incomplete);
+
         context.process_response(self, cx, Ok(FetchMetadata::Unfiltered(meta)));
         context.set_policy_container(policy_container);
         context.set_about_base_url(about_base_url);
@@ -4934,6 +4992,12 @@ impl ScriptThread {
             self.devtools_state.notify_pipeline_created(pipeline_id);
         }
     }
+
+    pub(crate) fn find_iframe(parent_id: PipelineId, browsing_context_id: BrowsingContextId) -> Option<DomRoot<HTMLIFrameElement>> {
+        with_script_thread(|script_thread| {
+            script_thread.documents.borrow().find_iframe(parent_id, browsing_context_id)
+        })
+    }
 }
 
 impl Drop for ScriptThread {
@@ -4967,7 +5031,7 @@ fn window_for_replacement(
 }
 
 /// <https://html.spec.whatwg.org/multipage/#obtain-browsing-context-navigation>
-fn obtain_a_browsing_context(
+pub(crate) fn obtain_a_browsing_context(
     script_window_proxies: &ScriptWindowProxies,
     id: BrowsingContextId,
     destination_origin: &MutableOrigin,

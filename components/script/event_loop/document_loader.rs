@@ -103,6 +103,13 @@ impl DocumentLoader {
         DocumentLoader::new_with_threads(existing.resource_threads.clone(), None)
     }
 
+    pub(crate) fn dump(&self) {
+        debug!("------");
+        for (load, num) in self.blocking_loads.iter() {
+            debug!("{:?} {}", load, num);
+        }
+    }
+
     pub(crate) fn new_with_threads(
         resource_threads: ResourceThreads,
         initial_load: Option<ServoUrl>,

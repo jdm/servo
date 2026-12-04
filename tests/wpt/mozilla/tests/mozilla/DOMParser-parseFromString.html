@@ -5,6 +5,7 @@
 <script src="/resources/testharnessreport.js"></script>
 <iframe src="missing"></iframe>
 <script>
+  addEventListener("load", () => console.log("load event"));
   test(() => {
     {
       const parser = new DOMParser();

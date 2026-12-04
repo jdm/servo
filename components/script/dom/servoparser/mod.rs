@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::mem;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -15,9 +16,12 @@ use base64::engine::general_purpose;
 use bytes::Bytes;
 use content_security_policy::sandboxing_directive::SandboxingFlagSet;
 #[cfg(feature = "devtools")]
+use data_url::mime::Mime as DataMime;
 use devtools_traits::ScriptToDevtoolsControlMsg;
 use dom_struct::dom_struct;
+use embedder_traits::ViewportDetails;
 use embedder_traits::resources::{self, Resource};
+use embedder_traits::user_contents::UserContentManagerId;
 use encoding_rs::{Encoding, UTF_8};
 use html5ever::buffer_queue::BufferQueue;
 use html5ever::tendril::StrTendril;
@@ -27,11 +31,13 @@ use hyper_serde::Serde;
 use js::context::{JSContext, NoGC};
 use markup5ever::TokenizerResult;
 use mime::{self, Mime};
+use net_traits::http_status::HttpStatus;
 use net_traits::mime_classifier::{ApacheBugFlag, MediaType, MimeClassifier, NoSniffFlag};
 use net_traits::policy_container::PolicyContainer;
+use net_traits::request::{InsecureRequestsPolicy, UpgradeInsecureNavigations};
 use net_traits::response::RedirectTaint;
 use net_traits::{
-    FetchMetadata, LoadContext, Metadata, NetworkError, ReferrerPolicy, ResourceFetchTiming,
+    FetchMetadata, LoadContext, Metadata, NetworkError, ReferrerPolicy, ResourceFetchTiming, ResourceThreads,
 };
 use profile_traits::time::{
     ProfilerCategory, ProfilerChan, TimerMetadata, TimerMetadataFrameType, TimerMetadataReflowType,
@@ -40,8 +46,9 @@ use profile_traits::time_profile;
 use script_bindings::cell::DomRefCell;
 use script_bindings::reflector::{Reflector, reflect_dom_object};
 use script_bindings::script_runtime::temp_cx;
-use script_traits::DocumentActivity;
-use servo_base::id::{PipelineId, WebViewId};
+use script_traits::{DocumentActivity, WebViewState};
+use servo_base::cross_process_instant::CrossProcessInstant;
+use servo_base::id::{BrowsingContextId, PipelineId, WebViewId};
 use servo_config::pref;
 use servo_constellation_traits::TargetSnapshotParams;
 use servo_url::{ImmutableOrigin, MutableOrigin, ServoUrl};
@@ -99,7 +106,7 @@ use crate::dom::shadowroot::IsUserAgentWidget;
 use crate::dom::text::Text;
 use crate::dom::types::{HTMLElement, HTMLMediaElement, HTMLOptionElement};
 use crate::event_loop::document_loader::{DocumentLoader, LoadType};
-use crate::event_loop::script_thread::ScriptThread;
+use crate::event_loop::script_thread::{RealmPrerequisites, ScriptThread, obtain_a_browsing_context, with_script_thread};
 use crate::navigation::determine_the_origin;
 use crate::realms::enter_auto_realm;
 use crate::runtime::script_runtime::IntroductionType;
@@ -199,7 +206,7 @@ impl ServoParser {
         url: ServoUrl,
         encoding_hint_from_content_type: Option<&'static Encoding>,
         encoding_of_container_document: Option<&'static Encoding>,
-    ) {
+    ) -> DomRoot<ServoParser> {
         // Step 1. Set document's type to "html".
         //
         // Set by callers of this function and asserted here
@@ -240,6 +247,8 @@ impl ServoParser {
                 .document
                 .set_current_parser(Some(&parser), SetParserReason::ParsingHtmlDocument);
         }
+
+        parser
     }
 
     /// <https://html.spec.whatwg.org/multipage/#parsing-html-fragments>
@@ -664,6 +673,9 @@ impl ServoParser {
     }
 
     fn parse_sync(&self, cx: &mut JSContext) {
+        let mut realm = enter_auto_realm(cx, self);
+        let cx = &mut realm.current_realm();
+
         assert!(self.script_input.is_empty());
 
         // This parser will continue to parse while there is either pending input or
@@ -966,13 +978,18 @@ struct NavigationParams {
     inherited_cookie_url: Option<ServoUrl>,
     /// <https://html.spec.whatwg.org/multipage/#navigation-params-iframe-referrer-policy>
     iframe_element_referrer_policy: ReferrerPolicy,
+    origin: MutableOrigin,
+    last_modified: Option<String>,
+    status: HttpStatus,
+    response_url: ServoUrl,
 }
 
 /// The context required for asynchronously fetching a document
 /// and parsing it progressively.
+#[cfg_attr(crown, crown::unrooted_must_root_lint::must_root)]
 pub(crate) struct ParserContext {
     /// The parser that initiated the request.
-    parser: Option<Trusted<ServoParser>>,
+    parser: Option<Dom<ServoParser>>,
     /// Is this a synthesized document
     is_synthesized_document: bool,
     /// Has a document already been loaded (relevant for checking the resource header)
@@ -984,7 +1001,8 @@ pub(crate) struct ParserContext {
     /// The URL for this document.
     url: ServoUrl,
     /// params required in document load algorithms
-    navigation_params: NavigationParams,
+    navigation_params: Option<NavigationParams>,
+    final_sandboxing_flag_set: SandboxingFlagSet,
     /// To report CSP violations to the global that initiated the navigation
     parent_info: Option<PipelineId>,
     target_snapshot_params: TargetSnapshotParams,
@@ -994,7 +1012,19 @@ pub(crate) struct ParserContext {
     /// properly. In the case that the initiator is in another event loop, this
     /// will be a non-aliased copy of the origin.
     source_origin: Option<MutableOrigin>,
-    document: Option<Trusted<Document>>,
+    document: Option<Dom<Document>>,
+    browsing_context_id: BrowsingContextId,
+    has_trustworthy_ancestor_origin: bool,
+    inherited_insecure_requests_policy: Option<InsecureRequestsPolicy>,
+    viewport_details: ViewportDetails,
+    inherited_secure_context: Option<bool>,
+    inherited_upgrade_insecure_navigations_set: HashSet<UpgradeInsecureNavigations>,
+    opener: Option<BrowsingContextId>,
+    navigation_start: CrossProcessInstant,
+    frame_name: Option<String>,
+    user_content_manager_id: Option<UserContentManagerId>,
+    resource_threads: ResourceThreads,
+    webview_state: Rc<WebViewState>,
 }
 
 impl ParserContext {
@@ -1006,6 +1036,18 @@ impl ParserContext {
         parent_info: Option<PipelineId>,
         target_snapshot_params: TargetSnapshotParams,
         source_origin: Option<MutableOrigin>,
+        browsing_context_id: BrowsingContextId,
+        has_trustworthy_ancestor_origin: bool,
+        inherited_insecure_requests_policy: Option<InsecureRequestsPolicy>,
+        viewport_details: ViewportDetails,
+        inherited_secure_context: Option<bool>,
+        inherited_upgrade_insecure_navigations_set: HashSet<UpgradeInsecureNavigations>,
+        opener: Option<BrowsingContextId>,
+        navigation_start: CrossProcessInstant,
+        frame_name: Option<String>,
+        user_content_manager_id: Option<UserContentManagerId>,
+        resource_threads: ResourceThreads,
+        webview_state: Rc<WebViewState>,
     ) -> ParserContext {
         ParserContext {
             parser: None,
@@ -1015,20 +1057,23 @@ impl ParserContext {
             pipeline_id,
             url,
             parent_info,
-            navigation_params: NavigationParams {
-                policy_container: Default::default(),
-                content_type: None,
-                link_headers: vec![],
-                final_sandboxing_flag_set: creation_sandboxing_flag_set,
-                resource_header: vec![],
-                about_base_url: Default::default(),
-                inherited_cookie_url: Default::default(),
-                iframe_element_referrer_policy: Default::default(),
-                redirect_taint: Default::default(),
-            },
+            navigation_params: None,
+            final_sandboxing_flag_set: creation_sandboxing_flag_set,
             target_snapshot_params,
             source_origin,
             document: None,
+            browsing_context_id,
+            has_trustworthy_ancestor_origin,
+            inherited_insecure_requests_policy,
+            viewport_details,
+            inherited_secure_context,
+            inherited_upgrade_insecure_navigations_set,
+            opener,
+            navigation_start,
+            frame_name,
+            user_content_manager_id,
+            resource_threads,
+            webview_state,
         }
     }
 
@@ -1036,21 +1081,22 @@ impl ParserContext {
         let Some(policy_container) = policy_container else {
             return;
         };
-        self.navigation_params.policy_container = policy_container;
+        self.navigation_params.as_mut().unwrap().policy_container = policy_container;
     }
 
     pub(crate) fn set_about_base_url(&mut self, about_base_url: Option<ServoUrl>) {
-        self.navigation_params.about_base_url = about_base_url;
+        self.navigation_params.as_mut().unwrap().about_base_url = about_base_url;
     }
 
     pub(crate) fn set_inherited_cookie_url(&mut self, url: Option<ServoUrl>) {
-        self.navigation_params.inherited_cookie_url = url;
+        self.navigation_params.as_mut().unwrap().inherited_cookie_url = url;
     }
 
     pub(crate) fn get_document(&self) -> Option<DomRoot<Document>> {
-        self.parser
+        /*self.parser
             .as_ref()
-            .map(|parser| parser.root().document.as_rooted())
+        .map(|parser| parser.root().document.as_rooted())*/
+        self.document.as_ref().map(Dom::as_rooted)
     }
 
     pub(crate) fn parent_info(&self) -> Option<PipelineId> {
@@ -1078,33 +1124,222 @@ impl ParserContext {
     }
 
     /// <https://html.spec.whatwg.org/multipage/#initialise-the-document-object>
-    fn initialize_document_object(&self, cx: &mut JSContext, document: &Document) {
-        // Step 9. Let document be a new Document, with
+    fn initialize_document_object(
+        &self,
+        cx: &mut JSContext,
+        type_: IsHTMLDocument,
+        content_type: &DataMime,
+    ) -> DomRoot<Document> {
+        let navigation_params = self.navigation_params.as_ref().unwrap();
+
+        // Step 1. Let unsafeNavigationStartTime be the unsafe shared current time.
+        // Step 2. Let navigable be navigationParams's navigable.
+        // TODO
+
+        // Step 3. Let browsingContext be the result of obtaining a browsing context to use for a navigation response given navigationParams.
+        let window_proxies = ScriptThread::window_proxies();
+        let browsing_context = obtain_a_browsing_context(
+            &window_proxies,
+            self.browsing_context_id,
+            &navigation_params.origin,
+        );
+
+        // Step 4. Let permissionsPolicy be the result of creating a permissions policy from a response given navigable's container, navigationParams's origin, and navigationParams's response.
+        // TODO
+
+        // Step 5. Let creationURL be navigationParams's response's URL.
+        let creation_url = navigation_params.response_url.clone();
+
+        // Step 6. If navigationParams's request is non-null, then set creationURL to navigationParams's request's current URL.
+        // TODO
+
+        // Step 7. Let fetchTimingInfo be null.
+        // Step 8. If navigationParams's fetch controller is not null, then set fetchTimingInfo to the result of extracting the full timing info from navigationParams's fetch controller.
+        // TODO
+
+        // Step 9. Let window be null.
+        // Step 10. If browsingContext's active document's is initial about:blank is true, and browsingContext's active document's origin is same origin-domain with navigationParams's origin, then set window to browsingContext's active window.
+        let window = browsing_context
+            .and_then(|window_proxy| window_proxy.document())
+            .filter(|document| {
+                document.is_initial_about_blank() && document.origin().same_origin_domain(&navigation_params.origin)
+            })
+            .map(|document| DomRoot::from_ref(document.window()));
+
+        let RealmPrerequisites {
+            user_scripts,
+            layout_config,
+            image_cache,
+        } = with_script_thread(|script_thread| {
+            Some(script_thread.realm_prerequisites(
+                &self.webview_state,
+                self.pipeline_id,
+                navigation_params.response_url.clone(),
+                self.parent_info.is_some(),
+                self.viewport_details,
+                self.user_content_manager_id,
+            ))
+        }).expect("Script thread must be available");
+
+        // Step 11. Otherwise:
+        let window = window.unwrap_or_else(|| {
+            // Step 11.1. Let oacHeader be the result of getting a structured field value given `Origin-Agent-Cluster` and "item" from navigationParams's response's header list.
+            // Step 11.2. Let requestsOAC be true if oacHeader is not null and oacHeader[0] is the boolean true; otherwise false.
+            // Step 11.3. If navigationParams's reserved environment is a non-secure context, then set requestsOAC to false.
+            // Step 11.4. Let agent be the result of obtaining a similar-origin window agent given navigationParams's origin, browsingContext's group, and requestsOAC.
+            // TODO
+
+            // Step 11.5. Let realmExecutionContext be the result of creating a new realm given agent and the following customizations:
+            // * For the global object, create a new Window object.
+            // * For the global this binding, use browsingContext's WindowProxy object.
+            // Step 11.6. Set window to the global object of realmExecutionContext's Realm component.
+            // Step 11.7. Let topLevelCreationURL be creationURL.
+            // Step 11.8. Let topLevelOrigin be navigationParams's origin.
+            // Step 11.9. If navigable's container is not null:
+            // Step 11.9.1. Let parentEnvironment be navigable's container's relevant settings object.
+            // Step 11.9.2. Set topLevelCreationURL to parentEnvironment's top-level creation URL.
+            // Step 11.9.3. Set topLevelOrigin to parentEnvironment's top-level origin.
+            // Step 11.10. Set up a window environment settings object with creationURL, realmExecutionContext, navigationParams's reserved environment, topLevelCreationURL, and topLevelOrigin.
+            let iframe = self.parent_info.and_then(|parent_id| {
+                ScriptThread::find_iframe(parent_id, self.browsing_context_id)
+            });
+
+            with_script_thread(|script_thread| {
+                let window = script_thread.create_window_and_browsing_context(
+                    cx,
+                    &self.webview_state,
+                    self.pipeline_id,
+                    self.parent_info,
+                    self.parent_info,
+                    self.viewport_details,
+                    navigation_params.origin.clone(),
+                    navigation_params.response_url.clone(),
+                    self.url.clone(), //XXXjdm top level creation URL
+                    self.inherited_secure_context,
+                    self.inherited_upgrade_insecure_navigations_set.clone(),
+                    self.navigation_start,
+                    user_scripts,
+                    layout_config,
+                    self.browsing_context_id,
+                    self.opener,
+                    self.frame_name.clone().map(DOMString::from),
+                    iframe.as_deref(),
+                );
+
+                script_thread.post_create_realm(cx, self.pipeline_id, &window);
+                Some(window)
+            }).expect("script thread must be available")
+        });
+
+        // Step 12. Let loadTimingInfo be a new document load timing info.
+        // TODO
+
+        // Step 13. Let document be a new Document, with
         // policy container: navigationParams's policy container
-        document.set_policy_container(self.navigation_params.policy_container.clone());
+        let loader = DocumentLoader::new_with_threads(
+            self.resource_threads.clone(),
+            Some(navigation_params.response_url.clone()),
+        );        
+        let document = Document::new(
+            cx,
+            &window,
+            HasBrowsingContext::Yes,
+            Some(creation_url), //XXXjdm
+            navigation_params.about_base_url.clone(),
+            navigation_params.origin.clone(),
+            None, //XXXjdm
+            type_,
+            Some(content_type.clone()),
+            navigation_params.last_modified.clone(),
+            DocumentActivity::Active, //XXXjdm
+            loader,
+            None, //referrer XXXjdm
+            Some(navigation_params.status.raw_code()),
+            false, // is initial about blank
+            true, // allow declarative shadow roots
+            self.inherited_insecure_requests_policy,
+            self.has_trustworthy_ancestor_origin,
+            ScriptThread::custom_element_reaction_stack(),
+            navigation_params.final_sandboxing_flag_set,
+            self.pipeline_id,
+            image_cache,
+        );
+        // current document readiness: "loading"
+        document.update_the_current_document_readiness(cx, DocumentReadyState::Loading);
+        // policy container: navigationParams's policy container
+        document.set_policy_container(navigation_params.policy_container.clone());
         // active sandboxing flag: set navigationParams's final sandboxing flag set
-        document.set_active_sandboxing_flag_set(self.navigation_params.final_sandboxing_flag_set);
+        document.set_active_sandboxing_flag_set(navigation_params.final_sandboxing_flag_set);
         // current document readiness: "loading"
         document.set_document_readiness_to_loading_for_initialization();
         // about base URL: navigationParams's about base URL
-        document.set_about_base_url(self.navigation_params.about_base_url.clone());
-        // Step 11. Set document's internal ancestor origin objects list to the result of
+        document.set_about_base_url(navigation_params.about_base_url.clone());
+        // Step 14. Set window's associated Document to document.
+        window.init_document(&document);
+
+        ScriptThread::track_document(&document);
+
+        // Step 15. If fetchTimingInfo is not null, then set loadTimingInfo's navigation start time to fetchTimingInfo's start time.
+        // Ste[ 16. Otherwise, set loadTimingInfo's navigation start time to the result of coarsening unsafeNavigationStartTime given window's relevant settings object's cross-origin isolated capability.
+        // TODO
+
+        // Step 17. Set document's internal ancestor origin objects list to the result of
         // running the internal ancestor origin objects list creation steps given
         // document and navigationParams's iframe element referrer policy.
         document.set_internal_ancestor_origin_objects_list(
             document.internal_ancestor_origin_objects_list_creation_steps(
-                &self.navigation_params.iframe_element_referrer_policy,
+                &navigation_params.iframe_element_referrer_policy,
             ),
         );
-        // Step 12. Set document's ancestor origins list to the result of
+        // Step 18. Set document's ancestor origins list to the result of
         // running the ancestor origins list creation steps given document.
         document.set_ancestor_origins_list(&document.ancestor_origins_list_creation_steps(cx));
-        // Step 17. Process link headers given document, navigationParams's response, and "pre-media".
+
+        // Step 19. Run CSP initialization for a Document given document.
+        // TODO
+
+        // Step 20. If navigationParams's request is non-null:
+        // Step 20.1. Set document's referrer to the empty string.
+        // Step 20.2. Let referrer be navigationParams's request's referrer.
+        // Step 20.3. If referrer is a URL record, then set document's referrer to the serialization of referrer.
+        // TODO
+
+        // Step 21. If fetchTimingInfo is not null:
+        // Step 21.1. Let redirectCount be 0.
+        // Step 21.2. If navigationParams's response's redirect taint is "same-origin", or all of the following are true:
+        // * navigationParams's request's client is null, or navigationParams's request's referrer is not "no-referrer", and
+        // * navigation TAO check given navigationParams's response and navigationParams's origin returns success,
+        // then set redirectCount to navigationParams's request's redirect count.
+        // Step 21.3. Create the navigation timing entry for document, given fetchTimingInfo, redirectCount, navigationParams's navigation timing type, navigationParams's response's service worker timing info, navigationParams's response's cache state, 0, and navigationParams's response's body info.
+        // TODO
+
+        // Step 22. Otherwise:
+        // Step 22.1. Let fallbackTimingInfo be a new fetch timing info whose start time is loadTimingInfo's navigation start time.
+        // Step 22.2. Create the navigation timing entry for document, given fallbackTimingInfo, 0, navigationParams's navigation timing type, navigationParams's response's service worker timing info, navigationParams's response's cache state, 0, and navigationParams's response's body info.
+
+        // Step 23. If navigationParams's response has a `Refresh` header:
+        // Step 23.1. Let value be the isomorphic decoding of the value of the header.
+        // Step 23.2. Run the shared declarative refresh steps with document and value.
+        // TODO
+
+        // Step 24. If navigationParams's commit early hints is not null, then call navigationParams's commit early hints with document.
+        // TODO
+
+        // Step 25. Process link headers given document, navigationParams's response, and "pre-media".
         process_link_headers(
-            &self.navigation_params.link_headers,
-            document,
+            &navigation_params.link_headers,
+            &document,
             LinkProcessingPhase::PreMedia,
         );
+
+        // Step 26. If navigable is a top-level traversable, then process the `Speculation-Rules` header given document and navigationParams's response.
+        // TODO
+
+        // Step 27. Potentially free deferred fetch quota for document.
+        // TODO
+
+        // Step 28. Return document.
+        document
     }
 
     /// Part of various load document methods
@@ -1112,7 +1347,7 @@ impl ParserContext {
         // The first task that the networking task source places on the task queue
         // while fetching runs must process link headers given document,
         // navigationParams's response, and "media", after the task has been processed by the HTML parser.
-        let link_headers = std::mem::take(&mut self.navigation_params.link_headers);
+        let link_headers = std::mem::take(&mut self.navigation_params.as_mut().unwrap().link_headers);
         if !link_headers.is_empty() {
             let window = document.window();
             let document = Trusted::new(document);
@@ -1130,19 +1365,17 @@ impl ParserContext {
     fn load_document(
         &mut self,
         cx: &mut JSContext,
-        parser: Option<&ServoParser>,
-        document: &Document,
-    ) {
+    ) -> DomRoot<Document> {
         assert!(!self.has_loaded_document);
         self.has_loaded_document = true;
         // Step 1. Let type be the computed type of navigationParams's response.
-        let content_type = &self.navigation_params.content_type;
+        let content_type = &self.navigation_params.as_ref().unwrap().content_type;
         let mime_type = MimeClassifier::default().classify(
             LoadContext::Browsing,
             NoSniffFlag::Off,
             ApacheBugFlag::from_content_type(content_type.as_ref()),
             content_type,
-            &self.navigation_params.resource_header,
+            &self.navigation_params.as_ref().unwrap().resource_header,
         );
         // Step 2. If the user agent has been configured to process resources of the given type using
         // some mechanism other than rendering the content in a navigable, then skip this step.
@@ -1152,92 +1385,121 @@ impl ParserContext {
                 "<html><body><p>Unknown content type ({}).</p></body></html>",
                 mime_type,
             );
-            self.load_inline_unknown_content(
+            return self.load_inline_unknown_content(
                 cx,
-                parser.expect("Must have a parser for unknown content"),
                 page,
             );
-            return;
         };
-        match media_type {
+        let mime_type = DataMime::new(&mime_type.type_().as_str(), &mime_type.subtype().as_str());
+        let document = match media_type {
             // Return the result of loading an HTML document, given navigationParams.
-            MediaType::Html => self.load_html_document(cx, document),
+            MediaType::Html => self.load_html_document(cx),
             // Return the result of loading an XML document given navigationParams and type.
-            MediaType::Xml => self.load_xml_document(cx, document),
+            MediaType::Xml => self.load_xml_document(cx, &mime_type),
             // Return the result of loading a text document given navigationParams and type.
             MediaType::JavaScript | MediaType::Text | MediaType::Css => {
-                self.load_text_document(cx, parser.expect("Must have a parser for text"))
+                self.load_text_document(cx, &mime_type)
             },
             // Return the result of loading a json document given navigationParams and type.
             MediaType::Json => {
-                self.load_json_document(cx, parser.expect("Must have a parser for JSON"))
+                self.load_json_document(cx, &mime_type)
             },
             // Return the result of loading a media document given navigationParams and type.
             MediaType::Image | MediaType::AudioVideo => {
-                self.load_media_document(
+                return self.load_media_document(
                     cx,
-                    parser.expect("Must have a parser for media"),
                     media_type,
                     &mime_type,
                 );
-                return;
             },
             MediaType::Font => {
                 let page = format!(
                     "<html><body><p>Unable to load font with content type ({}).</p></body></html>",
                     mime_type,
                 );
-                self.load_inline_unknown_content(
+                return self.load_inline_unknown_content(
                     cx,
-                    parser.expect("Must have a parser for inline unknown"),
                     page,
                 );
-                return;
             },
         };
 
-        if let Some(parser) = parser {
+        if let Some(parser) = document.get_current_parser() {
             parser.parse_bytes_chunk(
                 cx,
-                std::mem::take(&mut self.navigation_params.resource_header).as_ref(),
+                std::mem::take(&mut self.navigation_params.as_mut().unwrap().resource_header).as_ref(),
             );
         }
+
+        document
     }
 
     /// <https://html.spec.whatwg.org/multipage/#navigate-html>
-    fn load_html_document(&mut self, cx: &mut JSContext, document: &Document) {
+    fn load_html_document(&mut self, cx: &mut JSContext) -> DomRoot<Document> {
         // Step 1. Let document be the result of creating and initializing a
         // Document object given "html", "text/html", and navigationParams.
-        self.initialize_document_object(cx, document);
+        let document = self.initialize_document_object(cx, IsHTMLDocument::HTMLDocument, &DataMime::new("text", "html"));
         // Step 2. If document's URL is about:blank, then populate with html/head/body given document.
-        if document.is_initial_about_blank() {
-            populate_about_blank(cx, document);
+        if self.url.as_str() == "about:blank" {
+            populate_about_blank(cx, &document);
+        } else {
+            // Step 3. Otherwise, create an HTML parser whose allow declarative shadow roots is true and associate it with document.
+            ServoParser::parse_html_document(
+                cx,
+                &document,
+                None,
+                self.navigation_params.as_ref().unwrap().response_url.clone(),
+                None, //XXXjdm encoding hint from content type
+                None, //XXXjdm self.container_document_encoding
+            );
+
+            // The first task that the networking task source places on the task queue while fetching
+            // runs must process link headers given document, navigationParams's response, and "media",
+            // after the task has been processed by the HTML parser.
+            self.process_link_headers_in_media_phase_with_task(&document);
         }
-        // The first task that the networking task source places on the task queue while fetching
-        // runs must process link headers given document, navigationParams's response, and "media",
-        // after the task has been processed by the HTML parser.
-        self.process_link_headers_in_media_phase_with_task(document);
+
+        // Step 4. Return document.
+        document
     }
 
     /// <https://html.spec.whatwg.org/multipage/#read-xml>
-    fn load_xml_document(&mut self, cx: &mut JSContext, document: &Document) {
+    fn load_xml_document(&mut self, cx: &mut JSContext, content_type: &DataMime) -> DomRoot<Document> {
         // When faced with displaying an XML file inline, provided navigation params navigationParams
         // and a string type, user agents must follow the requirements defined in XML and Namespaces in XML,
         // XML Media Types, DOM, and other relevant specifications to create and initialize a
         // Document object document, given "xml", type, and navigationParams, and return that Document.
         // They must also create a corresponding XML parser. [XML] [XMLNS] [RFC7303] [DOM]
-        self.initialize_document_object(cx, document);
+        let document = self.initialize_document_object(cx, IsHTMLDocument::NonHTMLDocument, content_type);
+
+        ServoParser::parse_xml_document(
+            cx,
+            &document,
+            None,
+            self.navigation_params.as_ref().unwrap().response_url.clone(),
+            None, //XXXjdm encoding hint from content type
+        );
+
         // The first task that the networking task source places on the task queue while fetching
         // runs must process link headers given document, navigationParams's response, and "media",
         // after the task has been processed by the XML parser.
-        self.process_link_headers_in_media_phase_with_task(document);
+        self.process_link_headers_in_media_phase_with_task(&document);
+
+        document
     }
 
     /// <https://html.spec.whatwg.org/multipage/#navigate-text>
-    fn load_text_document(&mut self, cx: &mut JSContext, parser: &ServoParser) {
+    fn load_text_document(&mut self, cx: &mut JSContext, content_type: &DataMime)  -> DomRoot<Document> {
         // Step 1. Let document be the result of creating and initializing a Document
         // object given "html", type, and navigationParams.
-        self.initialize_document_object(cx, &parser.document);
+        let document = self.initialize_document_object(cx, IsHTMLDocument::HTMLDocument, content_type);
+
+        // Step 2. Set document's parser cannot change the mode flag to true.
+        // TODO
+
+        // Step 3. Set document's mode to "no-quirks".
+        document.set_quirks_mode(ServoQuirksMode::NoQuirks);
+
         // Step 4. Create an HTML parser and associate it with the document.
         // Act as if the tokenizer had emitted a start tag token with the tag name "pre" followed by
         // a single U+000A LINE FEED (LF) character, and switch the HTML parser's tokenizer to the PLAINTEXT state.
@@ -1245,39 +1507,49 @@ impl ParserContext {
         // fill the parser's input byte stream with the fetched bytes and cause the HTML parser to perform
         // the appropriate processing of the input stream.
         let page = "<pre>\n".into();
+        let parser = ServoParser::parse_html_document(
+            cx,
+            &document,
+            None,
+            self.navigation_params.as_ref().unwrap().response_url.clone(),
+            None, //XXXjdm
+            None, //XXXjdm
+        );
+
         parser.push_string_input_chunk(cx, page);
         parser.parse_sync(cx);
         parser.tokenizer.set_plaintext_state();
-        // Step 3. Set document's mode to "no-quirks".
-        parser.document.set_quirks_mode(ServoQuirksMode::NoQuirks);
+
         // The first task that the networking task source places on the task queue while fetching
         // runs must process link headers given document, navigationParams's response, and "media",
         // after the task has been processed by the HTML parser.
         self.process_link_headers_in_media_phase_with_task(&parser.document);
+
+        // Step 6. Return document.
+        document
     }
 
     /// <https://html.spec.whatwg.org/multipage/#navigate-media>
     fn load_media_document(
         &mut self,
         cx: &mut JSContext,
-        parser: &ServoParser,
         media_type: MediaType,
-        mime_type: &Mime,
-    ) {
+        mime_type: &DataMime,
+    ) -> DomRoot<Document> {
         // Step 1. Let document be the result of creating and initializing a Document
         // object given "html", type, and navigationParams.
-        self.initialize_document_object(cx, &parser.document);
+        let document = self.initialize_document_object(cx, IsHTMLDocument::HTMLDocument, mime_type);
+
+        // Step 2. Set document's mode to "no-quirks".
+        document.set_quirks_mode(ServoQuirksMode::NoQuirks);
         // Step 8. Act as if the user agent had stopped parsing document.
         self.is_synthesized_document = true;
-        parser.last_chunk_received.set(true);
-        // Step 3. Populate with html/head/body given document.
-        let page = "<html><body></body></html>".into();
-        parser.push_string_input_chunk(cx, page);
-        parser.parse_sync(cx);
-        // Step 2. Set document's mode to "no-quirks".
-        parser.document.set_quirks_mode(ServoQuirksMode::NoQuirks);
+        //parser.last_chunk_received.set(true);
 
-        let doc = &parser.document;
+        // Step 3. Populate with html/head/body given document.
+        populate_about_blank(cx, &document);
+
+        let doc = &document;
         // Step 5. Set the appropriate attribute of the element host element, as described below,
         // to the address of the image, video, or audio resource.
         let node = if media_type == MediaType::Image {
@@ -1285,7 +1557,7 @@ impl ParserContext {
                 cx,
                 QualName::new(None, ns!(html), local_name!("img")),
                 None,
-                doc,
+                &document,
                 ElementCreator::ParserCreated(1),
                 CustomElementCreationMode::Asynchronous,
                 None,
@@ -1293,7 +1565,7 @@ impl ParserContext {
             let img = DomRoot::downcast::<HTMLImageElement>(img).unwrap();
             img.SetSrc(cx, USVString(self.url.to_string()));
             DomRoot::upcast::<Node>(img)
-        } else if mime_type.type_() == mime::AUDIO {
+        } else if mime_type.type_ == "audio" {
             let audio = Element::create(
                 cx,
                 QualName::new(None, ns!(html), local_name!("audio")),
@@ -1326,32 +1598,46 @@ impl ParserContext {
         let doc_body = DomRoot::upcast::<Node>(doc.GetBody().unwrap());
         doc_body.AppendChild(cx, &node).expect("Appending failed");
         // Step 7. Process link headers given document, navigationParams's response, and "media".
-        let link_headers = std::mem::take(&mut self.navigation_params.link_headers);
+        let link_headers = std::mem::take(&mut self.navigation_params.as_mut().unwrap().link_headers);
         process_link_headers(&link_headers, doc, LinkProcessingPhase::Media);
+
+        // Step 9. Return document.
+        document
     }
 
     /// Load a JSON document with a pretty-printing, interactive viewer.
-    fn load_json_document(&mut self, cx: &mut JSContext, parser: &ServoParser) {
-        self.initialize_document_object(cx, &parser.document);
+    fn load_json_document(&mut self, cx: &mut JSContext, content_type: &DataMime) -> DomRoot<Document> {
+        let document = self.initialize_document_object(cx, IsHTMLDocument::HTMLDocument, content_type);
+
+        let parser = ServoParser::parse_html_document(
+            cx,
+            &document,
+            None,
+            self.navigation_params.as_ref().unwrap().response_url.clone(),
+            None, //XXXjdm
+            None, //XXXjdm
+        );
+
         parser.push_string_input_chunk(cx, resources::read_string(Resource::JsonViewerHTML));
         parser.parse_sync(cx);
         parser.tokenizer.set_plaintext_state();
         self.process_link_headers_in_media_phase_with_task(&parser.document);
+        document
     }
 
     /// <https://html.spec.whatwg.org/multipage/#navigate-ua-inline>
     fn load_inline_unknown_content(
         &mut self,
         cx: &mut JSContext,
-        parser: &ServoParser,
         page: String,
-    ) {
-        self.is_synthesized_document = true;
+    ) -> DomRoot<Document> {
+        /*self.is_synthesized_document = true;
         parser.document.mark_as_internal();
         parser.push_string_input_chunk(cx, page);
         // Step 7. Act as if the user agent had stopped parsing document.
         parser.last_chunk_received.set(true);
-        parser.parse_sync(cx);
+        parser.parse_sync(cx);*/
+        todo!()
     }
 
     /// Add a PerformanceNavigationTiming entry to the globalscope's Performance buffer.
@@ -1359,7 +1645,7 @@ impl ParserContext {
         let Some(parser) = self.parser.as_ref() else {
             return;
         };
-        let parser = parser.root();
+        //let parser = parser.root();
         if parser.aborted.get() {
             return;
         }
@@ -1466,33 +1752,33 @@ impl ParserContext {
             self.source_origin.clone(),
         );
 
-        let Some(document) = script_thread.handle_page_headers_available(
+        /*let Some(document) =*/ script_thread.handle_page_headers_available(
             cx,
             self.webview_id,
             self.pipeline_id,
             metadata.as_ref(),
             origin.clone(),
-            self.navigation_params.inherited_cookie_url.clone(),
-        ) else {
+            None, //XXXjdm self.navigation_params.inherited_cookie_url.clone(),
+        ) /*else {
             return;
-        };
+        }*/;
 
-        self.document = Some(Trusted::new(&*document));
+        //self.document = Some(Trusted::new(&*document));*/
 
-        if document
+        /*if document
             .get_current_parser()
             .is_some_and(|parser| parser.aborted.get())
         {
             return;
-        }
+        }*/
 
-        let mut realm = enter_auto_realm(cx, &*document);
+        /*let mut realm = enter_auto_realm(cx, &*document);
         let cx = &mut realm;
-        let window = document.window();
+        let window = document.window();*/
 
         // https://html.spec.whatwg.org/multipage/#attempt-to-populate-the-history-entry%27s-document
         // Step 4. Otherwise, if any of the following are true:
-        if
+        /*if
         // navigationParams is null;
         // TODO
         // the result of should navigation response to navigation request of
@@ -1534,27 +1820,31 @@ impl ParserContext {
 
         if let Some(endpoints) = endpoints_list {
             window.set_endpoints_list(endpoints);
-        }
+        }*/
         // https://html.spec.whatwg.org/multipage/#language
         // > then language information from a higher-level protocol (such as HTTP),
         // > if any, must be used as the final fallback language instead
-        document.set_default_language(content_language);
+        /*document.set_default_language(content_language);
         if let Some(parser) = document.get_current_parser() {
             self.parser = Some(Trusted::new(&*parser));
-        }
-        self.navigation_params = NavigationParams {
+        }*/
+        self.navigation_params = Some(NavigationParams {
             policy_container: Arc::new(policy_container),
             content_type,
             final_sandboxing_flag_set,
             link_headers,
-            about_base_url: document.about_base_url(),
-            inherited_cookie_url: self.navigation_params.inherited_cookie_url.take(),
+            about_base_url: None,//document.about_base_url(), XXXjdm
+            inherited_cookie_url: None, //self.navigation_params.inherited_cookie_url.take(),
             resource_header: vec![],
             iframe_element_referrer_policy: self
                 .target_snapshot_params
                 .iframe_element_referrer_policy,
             redirect_taint,
-        };
+            origin,
+            last_modified: None, //XXXjdm
+            status: metadata.as_ref().unwrap().status.clone(),
+            response_url: metadata.as_ref().unwrap().final_url.clone(),
+        });
         self.submit_resource_timing(cx);
 
         // Part of https://html.spec.whatwg.org/multipage/#loading-a-document
@@ -1623,10 +1913,10 @@ impl ParserContext {
                     return;
                 },
             };
-            let parser = document
+            /*let parser = document
                 .get_current_parser()
-                .expect("Must have a parser for errors");
-            self.load_inline_unknown_content(cx, &parser, page);
+                .expect("Must have a parser for errors");*/
+            self.document = Some(self.load_inline_unknown_content(cx, page).as_traced());
         }
     }
 
@@ -1634,26 +1924,30 @@ impl ParserContext {
         if self.is_synthesized_document {
             return;
         }
-        let Some(parser) = self.parser.as_ref().map(|p| p.root()) else {
+        /*let Some(parser) = self.parser.as_ref().map(|p| p.root()) else {
             return;
-        };
-        let Some(document) = self.document.as_ref().map(|document| document.root()) else {
+        };*/
+        /*let Some(document) = self.document.as_ref().map(|document| document.root()) else {
             return;
-        };
-        if parser.aborted.get() {
+        };*/
+        if self.parser.as_ref().is_some_and(|parser| parser.aborted.get()) {
             return;
         }
         if !self.has_loaded_document {
             // https://mimesniff.spec.whatwg.org/#read-the-resource-header
             self.navigation_params
+                .as_mut()
+                .unwrap()
                 .resource_header
                 .extend_from_slice(payload.as_ref());
             // the number of bytes in buffer is greater than or equal to 1445.
-            if self.navigation_params.resource_header.len() >= 1445 {
-                self.load_document(cx, Some(&parser), &document);
+            if self.navigation_params.as_ref().unwrap().resource_header.len() >= 1445 {
+                self.document = Some(self.load_document(cx).as_traced());
             }
         } else {
-            parser.parse_bytes_chunk(cx, payload.as_ref());
+            if let Some(parser) = self.document.as_ref().unwrap().get_current_parser() {
+                parser.parse_bytes_chunk(cx, payload.as_ref());
+            }
         }
     }
 
@@ -1666,8 +1960,8 @@ impl ParserContext {
         status: Result<(), NetworkError>,
         timing: ResourceFetchTiming,
     ) {
-        let parser = self.parser.as_ref().map(|parser| parser.root());
-        if parser.as_ref().is_some_and(|parser| parser.aborted.get()) ||
+        //let parser = self.parser.as_ref().map(|parser| parser.root());
+        if self.parser.as_ref().is_some_and(|parser| parser.aborted.get()) ||
             self.is_synthesized_document
         {
             return;
@@ -1678,18 +1972,18 @@ impl ParserContext {
             debug!("Failed to load page URL {}, error: {error:?}", self.url);
         }
 
-        let Some(document) = self.document.as_ref().map(|document| document.root()) else {
-            return;
-        };
-
         // https://mimesniff.spec.whatwg.org/#read-the-resource-header
         //
         // the end of the resource is reached.
         if !self.has_loaded_document {
-            self.load_document(cx, parser.as_deref(), &document);
+            self.document = Some(self.load_document(cx).as_traced());
         }
 
-        let mut realm = enter_auto_realm(cx, &*document);
+        let Some(ref document) = self.document/*.as_ref().map(|document| document.root())(*/ else {
+            return;
+        };
+
+        let mut realm = enter_auto_realm(cx, &**document);
         let cx = &mut realm;
 
         if status.is_ok() {
@@ -1706,7 +2000,7 @@ impl ParserContext {
             //
             // TODO: Implement the two other bullet points
             let redirect_count =
-                if self.navigation_params.redirect_taint == RedirectTaint::SameOrigin {
+                if self.navigation_params.as_ref().unwrap().redirect_taint == RedirectTaint::SameOrigin {
                     full_timing_info.redirect_count
                 } else {
                     // Step 15.2. Let redirectCount be 0.
@@ -1720,16 +2014,16 @@ impl ParserContext {
             document.set_resource_fetch_timing(full_timing_info);
         }
 
-        if let Some(parser) = parser {
+        if let Some(parser) = document.get_current_parser() {
             parser.last_chunk_received.set(true);
             if !parser.suspended.get() {
                 parser.parse_sync(cx);
             }
         }
 
-        if document.is_initial_about_blank() {
+        /*if document.is_initial_about_blank() {
             self.finish_synchronous_load_for_initial_about_blank(cx, &document);
-        }
+        }*/
     }
 }
 
