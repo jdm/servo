@@ -3030,6 +3030,7 @@ impl Document {
 
             let not_ready_for_load = loader.is_blocked() || loader.events_inhibited();
             if not_ready_for_load {
+                loader.dump();
                 return;
             }
         }

@@ -64,6 +64,7 @@ use media::WindowGLContext;
 use metrics::MAX_TASK_NS;
 use net_traits::blob_url_store::UrlWithBlobClaim;
 use net_traits::fetch::fetch_controller::FetchController;
+use net_traits::http_status::HttpStatus;
 use net_traits::image_cache::{ImageCache, ImageCacheFactory, ImageCacheResponseMessage};
 use net_traits::pub_domains::is_same_site;
 use net_traits::request::{Referrer, RequestId, UpgradeInsecureNavigations};
@@ -3237,7 +3238,8 @@ impl ScriptThread {
         cx: &mut JSContext,
         webview_id: WebViewId,
         pipeline_id: PipelineId,
-        metadata: Option<&Metadata>,
+        status: &HttpStatus,
+        final_url: ServoUrl,
         origin: MutableOrigin,
         inherited_cookie_url: Option<ServoUrl>,
     ) -> Option<DomRoot<Document>> {
@@ -3246,25 +3248,11 @@ impl ScriptThread {
             return None;
         }
 
-        let Some(idx) = self
-            .incomplete_loads
-            .borrow()
-            .iter()
-            .position(|load| load.pipeline_id == pipeline_id)
-        else {
-            unreachable!("Pipeline shouldn't have finished loading.");
-        };
-
         // https://html.spec.whatwg.org/multipage/#process-a-navigate-response
         // 2. If response's status is 204 or 205, then abort these steps.
         //
         // TODO: The specification has been updated and we no longer should abort.
-        let is_204_205 = match metadata {
-            Some(metadata) => metadata.status.in_range(204..=205),
-            _ => false,
-        };
-
-        if is_204_205 {
+        if status.in_range(204..=205) {
             // If we have an existing window that is being navigated:
             if let Some(window) = self.documents.borrow().find_window(pipeline_id) {
                 let window_proxy = window.window_proxy();
@@ -3290,8 +3278,36 @@ impl ScriptThread {
             return None;
         };
 
-        let load = self.incomplete_loads.borrow_mut().remove(idx);
-        metadata.map(|meta| self.load(cx, meta, load, origin, inherited_cookie_url))
+        self.senders
+            .pipeline_to_constellation_sender
+            .send((
+                webview_id,
+                pipeline_id,
+                ScriptToConstellationMessage::SetFinalUrl(final_url),
+            ))
+            .unwrap();
+
+        self.senders
+            .pipeline_to_constellation_sender
+            .send((
+                webview_id,
+                pipeline_id,
+                ScriptToConstellationMessage::ActivateDocument,
+            ))
+            .unwrap();
+
+        None
+    }
+
+    pub(crate) fn complete_load(pipeline_id: PipelineId) -> Option<InProgressLoad> {
+        with_script_thread(|script_thread| {
+            let index = script_thread
+                .incomplete_loads
+                .borrow()
+                .iter()
+                .position(|load| load.pipeline_id == pipeline_id)?;
+            Some(script_thread.incomplete_loads.borrow_mut().remove(index))
+        })
     }
 
     /// Handles a request for the window title.
@@ -3557,6 +3573,25 @@ impl ScriptThread {
         result_receiver
             .recv()
             .expect("Failed to get top-level id from constellation.")
+    }
+
+    pub(crate) fn set_up_a_window_environment_settings_object(
+        window: &Window,
+        layout_config: LayoutConfig,
+        creation_url: ServoUrl,
+        top_level_creation_url: ServoUrl,
+        navigation_start: CrossProcessInstant,
+        viewport_details: ViewportDetails,
+    ) {
+        with_script_thread(|script_thread| {
+            window.set_up_a_window_environment_settings_object(
+                script_thread.layout_factory.create(layout_config),
+                creation_url,
+                top_level_creation_url,
+                navigation_start,
+                viewport_details,
+            );
+        });
     }
 
     /// The entry point to document loading. Defines bindings, sets up the window and document
@@ -3904,6 +3939,81 @@ impl ScriptThread {
         document
     }
 
+    pub(crate) fn do_stuff(
+        cx: &mut JSContext,
+        window: &Window,
+        parent_info: Option<PipelineId>,
+        webview_id: WebViewId,
+        pipeline_id: PipelineId,
+        browsing_context_id: BrowsingContextId,
+    ) {
+        with_script_thread(|script_thread| {
+            let iframe = parent_info.and_then(|parent_id| {
+                script_thread
+                    .documents
+                    .borrow()
+                    .find_iframe(parent_id, browsing_context_id)
+            });
+            let iframe_in_this_script_thread = iframe.is_some();
+            let parent_info = parent_info.filter(|parent_id| {
+                iframe_in_this_script_thread ||
+                    script_thread
+                        .documents
+                        .borrow()
+                        .find_document(*parent_id)
+                        .is_none()
+            });
+
+            let window_proxy = window.window_proxy();
+            if window_proxy.parent().is_some() {
+                // https://html.spec.whatwg.org/multipage/#navigating-across-documents:delaying-load-events-mode-2
+                // The user agent must take this nested browsing context
+                // out of the delaying load events mode
+                // when this navigation algorithm later matures.
+                window_proxy.stop_delaying_load_events_mode();
+            }
+
+            if let Some(parent_pipeline) = parent_info {
+                if iframe_in_this_script_thread {
+                    // For any similar-origin iframe, ensure that the contentWindow/contentDocument
+                    // APIs resolve to the new window/document as soon as parsing starts.
+                    script_thread.handle_update_pipeline_id(
+                        cx,
+                        parent_pipeline,
+                        window_proxy.browsing_context_id(),
+                        webview_id,
+                        pipeline_id,
+                        UpdatePipelineIdReason::Navigation,
+                    );
+                } else {
+                    // For any cross-origin iframe, we need to ask the constellation whether the
+                    // pipeline is fully active or not. This is required so that during initial
+                    // document creation, the parent proxy can be queried for information such
+                    // as document origin and document ancestor origin location.
+                    let (result_sender, result_receiver) = generic_channel::channel().unwrap();
+                    let msg = ScriptToConstellationMessage::IsCurrentlyFullyActive(
+                        parent_pipeline,
+                        result_sender,
+                    );
+                    script_thread
+                        .senders
+                        .pipeline_to_constellation_sender
+                        .send((webview_id, pipeline_id, msg))
+                        .expect("Failed to send to constellation.");
+                    let is_parent_fully_active = result_receiver
+                        .recv()
+                        .expect("Failed to get top-level id from constellation.");
+                    if is_parent_fully_active {
+                        window_proxy
+                            .parent()
+                            .expect("Must either have a frame element or remote proxy")
+                            .set_pipeline_id(parent_pipeline);
+                    }
+                }
+            }
+        });
+    }
+
     #[cfg(feature = "devtools")]
     fn notify_devtools(
         &self,
@@ -4190,6 +4300,22 @@ impl ScriptThread {
             incomplete.parent_info,
             incomplete.target_snapshot_params,
             source_origin,
+            incomplete.browsing_context_id,
+            incomplete.load_data.has_trustworthy_ancestor_origin,
+            incomplete.load_data.inherited_insecure_requests_policy,
+            incomplete.viewport_details,
+            incomplete.load_data.inherited_secure_context,
+            incomplete
+                .load_data
+                .inherited_upgrade_insecure_navigations_set
+                .clone(),
+            incomplete.opener,
+            incomplete.navigation_start,
+            incomplete.frame_name.clone(),
+            incomplete.user_content_manager_id,
+            self.resource_threads.clone(),
+            incomplete.webview_state.clone(),
+            incomplete.load_data.about_base_url.clone(),
         );
         self.incomplete_parser_contexts
             .0
@@ -4416,6 +4542,22 @@ impl ScriptThread {
             incomplete.parent_info,
             incomplete.target_snapshot_params,
             source_origin,
+            incomplete.browsing_context_id,
+            incomplete.load_data.has_trustworthy_ancestor_origin,
+            incomplete.load_data.inherited_insecure_requests_policy,
+            incomplete.viewport_details,
+            incomplete.load_data.inherited_secure_context,
+            incomplete
+                .load_data
+                .inherited_upgrade_insecure_navigations_set
+                .clone(),
+            incomplete.opener,
+            incomplete.navigation_start,
+            incomplete.frame_name.clone(),
+            incomplete.user_content_manager_id,
+            self.resource_threads.clone(),
+            incomplete.webview_state.clone(),
+            incomplete.load_data.about_base_url.clone(),
         );
 
         let mut meta = Metadata::default(incomplete.load_data.url.clone());
@@ -4433,8 +4575,8 @@ impl ScriptThread {
         let about_base_url = incomplete.load_data.about_base_url.clone();
         self.incomplete_loads.borrow_mut().push(incomplete);
 
-        context.set_inherited_cookie_url(inherited_cookie_url);
         context.process_response(self, cx, Ok(FetchMetadata::Unfiltered(meta)));
+        context.set_inherited_cookie_url(inherited_cookie_url);
         context.set_policy_container(policy_container);
         context.set_about_base_url(about_base_url);
         context.process_response_chunk(cx, chunk.into());
@@ -4469,7 +4611,6 @@ impl ScriptThread {
         let parent_info = incomplete.parent_info;
         let about_base_url = incomplete.load_data.about_base_url.clone();
         let target_snapshot_params = incomplete.target_snapshot_params;
-        self.incomplete_loads.borrow_mut().push(incomplete);
 
         let mut context = ParserContext::new(
             webview_id,
@@ -4479,9 +4620,28 @@ impl ScriptThread {
             parent_info,
             target_snapshot_params,
             source_origin,
+            incomplete.browsing_context_id,
+            incomplete.load_data.has_trustworthy_ancestor_origin,
+            incomplete.load_data.inherited_insecure_requests_policy,
+            incomplete.viewport_details,
+            incomplete.load_data.inherited_secure_context,
+            incomplete
+                .load_data
+                .inherited_upgrade_insecure_navigations_set
+                .clone(),
+            incomplete.opener,
+            incomplete.navigation_start,
+            incomplete.frame_name.clone(),
+            incomplete.user_content_manager_id,
+            self.resource_threads.clone(),
+            incomplete.webview_state.clone(),
+            incomplete.load_data.about_base_url.clone(),
         );
-        context.set_inherited_cookie_url(inherited_cookie_url);
+
+        self.incomplete_loads.borrow_mut().push(incomplete);
+
         context.process_response(self, cx, Ok(FetchMetadata::Unfiltered(meta)));
+        context.set_inherited_cookie_url(inherited_cookie_url);
         context.set_policy_container(policy_container);
         context.set_about_base_url(about_base_url);
         context.process_response_chunk(cx, Bytes::copy_from_slice(&chunk));
@@ -4934,6 +5094,18 @@ impl ScriptThread {
             self.devtools_state.notify_pipeline_created(pipeline_id);
         }
     }
+
+    pub(crate) fn find_iframe(
+        parent_id: PipelineId,
+        browsing_context_id: BrowsingContextId,
+    ) -> Option<DomRoot<HTMLIFrameElement>> {
+        with_script_thread(|script_thread| {
+            script_thread
+                .documents
+                .borrow()
+                .find_iframe(parent_id, browsing_context_id)
+        })
+    }
 }
 
 impl Drop for ScriptThread {
@@ -4967,7 +5139,7 @@ fn window_for_replacement(
 }
 
 /// <https://html.spec.whatwg.org/multipage/#obtain-browsing-context-navigation>
-fn obtain_a_browsing_context(
+pub(crate) fn obtain_a_browsing_context(
     script_window_proxies: &ScriptWindowProxies,
     id: BrowsingContextId,
     destination_origin: &MutableOrigin,
