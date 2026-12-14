@@ -135,6 +135,7 @@ use crate::dom::bindings::inheritance::Castable;
 use crate::dom::bindings::refcounted::{LivePromiseReferences, Trusted};
 use crate::dom::bindings::root::{Dom, DomRoot};
 use crate::dom::bindings::str::DOMString;
+use crate::dom::bindings::trace::RootedTraceableBox;
 use crate::dom::csp::{CspReporting, GlobalCspReporting, Violation};
 use crate::dom::customelementregistry::{
     CallbackReaction, CustomElementDefinition, CustomElementReactionStack,
@@ -202,6 +203,7 @@ pub(crate) fn with_script_thread<R: Default>(f: impl FnOnce(&ScriptThread) -> R)
 // which can trigger GC, and so we can end up tracing the script
 // thread during parsing. For this reason, we don't trace the
 // incomplete parser contexts during GC.
+#[cfg_attr(crown, crown::unrooted_must_root_lint::must_root)]
 pub(crate) struct IncompleteParserContexts(RefCell<Vec<(PipelineId, ParserContext)>>);
 
 unsafe_no_jsmanaged_fields!(TaskQueue<MainThreadScriptMsg>);
@@ -4357,7 +4359,7 @@ impl ScriptThread {
         }
 
         let source_origin = origin_from_snapshot();
-        let context = ParserContext::new(
+        rooted!(&in(cx) let mut context = Some(ParserContext::new(
             incomplete.webview_id(),
             incomplete.pipeline_id,
             incomplete.load_data.url.clone(),
@@ -4381,11 +4383,11 @@ impl ScriptThread {
             self.resource_threads.clone(),
             incomplete.webview_state.clone(),
             incomplete.load_data.about_base_url.clone(),
-        );
+        )));
         self.incomplete_parser_contexts
             .0
             .borrow_mut()
-            .push((incomplete.pipeline_id, context));
+            .push((incomplete.pipeline_id, context.take().unwrap()));
 
         let request_builder = incomplete.request_builder();
         incomplete.controller = FetchController::new(
@@ -4476,11 +4478,10 @@ impl ScriptThread {
             .position(|&(pipeline_id, _)| pipeline_id == id);
 
         if let Some(idx) = idx {
-            let (_, context) = self.incomplete_parser_contexts.0.borrow_mut().remove(idx);
+            let document = self.incomplete_parser_contexts.0.borrow()[idx].1.get_document();
 
             // we need to register an iframe entry to the performance timeline if present
-            if let Some(window_proxy) = context
-                .get_document()
+            if let Some(window_proxy) = document
                 .and_then(|document| document.browsing_context()) &&
                 let Some(frame_element) = window_proxy.frame_element()
             {
@@ -4501,6 +4502,8 @@ impl ScriptThread {
                     &resource_timing,
                 );
             }
+
+            let mut context = RootedTraceableBox::new(self.incomplete_parser_contexts.0.borrow_mut().remove(idx).1);
 
             context.process_response_eof(cx, eof, timing);
         }
@@ -4599,7 +4602,7 @@ impl ScriptThread {
         source_origin: Option<MutableOrigin>,
         inherited_cookie_url: Option<ServoUrl>,
     ) {
-        let mut context = ParserContext::new(
+        let mut context = RootedTraceableBox::new(ParserContext::new(
             incomplete.webview_id(),
             incomplete.pipeline_id,
             incomplete.load_data.url.clone(),
@@ -4623,7 +4626,7 @@ impl ScriptThread {
             self.resource_threads.clone(),
             incomplete.webview_state.clone(),
             incomplete.load_data.about_base_url.clone(),
-        );
+        ));
 
         let mut meta = Metadata::default(incomplete.load_data.url.clone());
         meta.set_content_type(Some(&mime::TEXT_HTML));
@@ -4677,7 +4680,7 @@ impl ScriptThread {
         let about_base_url = incomplete.load_data.about_base_url.clone();
         let target_snapshot_params = incomplete.target_snapshot_params;
 
-        let mut context = ParserContext::new(
+        let mut context = RootedTraceableBox::new(ParserContext::new(
             webview_id,
             pipeline_id,
             url,
@@ -4701,7 +4704,7 @@ impl ScriptThread {
             self.resource_threads.clone(),
             incomplete.webview_state.clone(),
             incomplete.load_data.about_base_url.clone(),
-        );
+        ));
 
         self.incomplete_loads.borrow_mut().push(incomplete);
 

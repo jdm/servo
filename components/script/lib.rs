@@ -8,6 +8,8 @@
 // Register the linter `crown`, which is the Servo-specific linter for the script crate.
 #![cfg_attr(crown, register_tool(crown))]
 
+#![allow(unused_imports, unused_mut, unused_variables, unused_comparisons, dead_code)]
+
 // These are used a lot so let's keep them for now
 #[macro_use]
 extern crate js;

@@ -989,6 +989,7 @@ struct NavigationParams {
 /// The context required for asynchronously fetching a document
 /// and parsing it progressively.
 #[cfg_attr(crown, crown::unrooted_must_root_lint::must_root)]
+#[derive(JSTraceable)]
 pub(crate) struct ParserContext {
     /// The parser that initiated the request.
     parser: Option<Dom<ServoParser>>,
@@ -997,38 +998,58 @@ pub(crate) struct ParserContext {
     /// Has a document already been loaded (relevant for checking the resource header)
     has_loaded_document: bool,
     /// The [`WebViewId`] of the `WebView` associated with this document.
+    #[no_trace]
     webview_id: WebViewId,
     /// The [`PipelineId`] of the `Pipeline` associated with this document.
+    #[no_trace]
     pipeline_id: PipelineId,
     /// The URL for this document.
+    #[no_trace]
     url: ServoUrl,
     /// params required in document load algorithms
+    #[no_trace]
     navigation_params: Option<NavigationParams>,
+    #[no_trace]
     final_sandboxing_flag_set: SandboxingFlagSet,
     /// To report CSP violations to the global that initiated the navigation
+    #[no_trace]
     parent_info: Option<PipelineId>,
+    #[no_trace]
     target_snapshot_params: TargetSnapshotParams,
     /// The source origin this load if this navigation was initiated by script.
     /// This is used to ensure that `about:blank` and `about:srcdoc` pages are
     /// able to inherit the aliased [`MutableOrigin`] of their initiating pages
     /// properly. In the case that the initiator is in another event loop, this
     /// will be a non-aliased copy of the origin.
+    #[no_trace]
     source_origin: Option<MutableOrigin>,
     document: Option<Dom<Document>>,
+    #[no_trace]
     browsing_context_id: BrowsingContextId,
     has_trustworthy_ancestor_origin: bool,
+    #[no_trace]
     inherited_insecure_requests_policy: Option<InsecureRequestsPolicy>,
+    #[no_trace]
     viewport_details: ViewportDetails,
     inherited_secure_context: Option<bool>,
+    #[no_trace]
     inherited_upgrade_insecure_navigations_set: HashSet<UpgradeInsecureNavigations>,
+    #[no_trace]
     opener: Option<BrowsingContextId>,
+    #[no_trace]
     navigation_start: CrossProcessInstant,
     frame_name: Option<String>,
+    #[no_trace]
     user_content_manager_id: Option<UserContentManagerId>,
+    #[no_trace]
     resource_threads: ResourceThreads,
+    #[no_trace]
     webview_state: Rc<WebViewState>,
+    #[no_trace]
     about_base_url: Option<ServoUrl>,
 }
+
+impl js::gc::Rootable for ParserContext {}
 
 impl ParserContext {
     pub(crate) fn new(
@@ -2041,7 +2062,7 @@ impl ParserContext {
     // submit_resource_timing in this function
     // Resource listeners are called via net_traits::Action::process, which handles submission for them
     pub(crate) fn process_response_eof(
-        mut self,
+        &mut self,
         cx: &mut JSContext,
         status: Result<(), NetworkError>,
         timing: ResourceFetchTiming,
