@@ -155,7 +155,7 @@ impl RTCDataChannel {
         let event = Event::new(
             cx,
             &self.global(),
-            atom!("open"),
+            local_name!("open"),
             EventBubbles::DoesNotBubble,
             EventCancelable::NotCancelable,
         );
@@ -166,7 +166,7 @@ impl RTCDataChannel {
         let event = Event::new(
             cx,
             &self.global(),
-            atom!("close"),
+            local_name!("close"),
             EventBubbles::DoesNotBubble,
             EventCancelable::NotCancelable,
         );
@@ -190,7 +190,7 @@ impl RTCDataChannel {
             WebRtcError::Backend(message) => DOMString::from(message),
         };
         let error = RTCError::new(cx, window, &init, message);
-        let event = RTCErrorEvent::new(cx, window, atom!("error"), false, false, &error);
+        let event = RTCErrorEvent::new(cx, window, local_name!("error"), false, false, &error);
         event.upcast::<Event>().fire(cx, self.upcast());
     }
 
@@ -246,7 +246,7 @@ impl RTCDataChannel {
             let event = Event::new(
                 cx,
                 &self.global(),
-                atom!("closing"),
+                local_name!("closing"),
                 EventBubbles::DoesNotBubble,
                 EventCancelable::NotCancelable,
             );

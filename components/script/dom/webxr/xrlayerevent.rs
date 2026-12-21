@@ -6,7 +6,7 @@ use dom_struct::dom_struct;
 use js::context::JSContext;
 use js::rust::HandleObject;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::Event_Binding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::XRLayerEventBinding::{
@@ -58,7 +58,7 @@ impl XRLayerEventMethods<crate::DomTypeHolder> for XRLayerEvent {
         init: &XRLayerEventInit,
     ) -> DomRoot<XRLayerEvent> {
         let event = XRLayerEvent::new(cx, window, proto, &init.layer);
-        let type_ = Atom::from(type_);
+        let type_ = LocalName::from(type_);
         let bubbles = init.parent.bubbles;
         let cancelable = init.parent.cancelable;
         event.event.init_event(type_, bubbles, cancelable);

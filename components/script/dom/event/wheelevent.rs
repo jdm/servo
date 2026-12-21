@@ -12,8 +12,8 @@ use js::rust::HandleObject;
 use keyboard_types::Modifiers;
 use script_bindings::reflector::reflect_dom_object_with_proto;
 use script_traits::MouseButtons;
-use style::Atom;
 use style_traits::CSSPixel;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::MouseEventBinding::MouseEventMethods;
 use crate::dom::bindings::codegen::Bindings::WheelEventBinding;
@@ -60,7 +60,7 @@ impl WheelEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         window: &Window,
-        event_type: Atom,
+        event_type: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         view: Option<&Window>,
@@ -107,7 +107,7 @@ impl WheelEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        event_type: Atom,
+        event_type: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         view: Option<&Window>,
@@ -152,7 +152,7 @@ impl WheelEvent {
     #[expect(clippy::too_many_arguments)]
     pub(crate) fn intitialize_wheel_event(
         &self,
-        event_type: Atom,
+        event_type: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         view: Option<&Window>,

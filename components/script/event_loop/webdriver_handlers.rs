@@ -1924,8 +1924,8 @@ fn clear_a_resettable_element(cx: &mut JSContext, element: &Element) -> Result<(
     }
 
     let event_target = element.upcast::<EventTarget>();
-    event_target.fire_bubbling_event(cx, atom!("input"));
-    event_target.fire_bubbling_event(cx, atom!("change"));
+    event_target.fire_bubbling_event(cx, local_name!("input"));
+    event_target.fire_bubbling_event(cx, local_name!("change"));
 
     // Step 5. Run the unfocusing steps for the element.
     html_element.Blur(cx);
@@ -2062,9 +2062,9 @@ pub(crate) fn handle_element_click(
                     Some(option_element) => {
                         // Steps 8.2 - 8.4
                         let event_target = container.upcast::<EventTarget>();
-                        event_target.fire_event(cx, atom!("mouseover"));
-                        event_target.fire_event(cx, atom!("mousemove"));
-                        event_target.fire_event(cx, atom!("mousedown"));
+                        event_target.fire_event(cx, local_name!("mouseover"));
+                        event_target.fire_event(cx, local_name!("mousemove"));
+                        event_target.fire_event(cx, local_name!("mousedown"));
 
                         // Step 8.5
                         match container.downcast::<HTMLElement>() {
@@ -2082,7 +2082,7 @@ pub(crate) fn handle_element_click(
                         // Step 8.6
                         if !is_disabled(&element) {
                             // Step 8.6.1
-                            event_target.fire_event(cx, atom!("input"));
+                            event_target.fire_event(cx, local_name!("input"));
 
                             // Steps 8.6.2
                             let previous_selectedness = option_element.Selected();
@@ -2099,13 +2099,13 @@ pub(crate) fn handle_element_click(
 
                             // Step 8.6.4
                             if !previous_selectedness {
-                                event_target.fire_event(cx, atom!("change"));
+                                event_target.fire_event(cx, local_name!("change"));
                             }
                         }
 
                         // Steps 8.7 - 8.8
-                        event_target.fire_event(cx, atom!("mouseup"));
-                        event_target.fire_event(cx, atom!("click"));
+                        event_target.fire_event(cx, local_name!("mouseup"));
+                        event_target.fire_event(cx, local_name!("click"));
 
                         Ok(None)
                     },

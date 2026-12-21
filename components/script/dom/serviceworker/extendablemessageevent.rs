@@ -9,7 +9,7 @@ use js::jsval::JSVal;
 use js::rust::{HandleObject, HandleValue, MutableHandleValue};
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::ExtendableEventBinding::ExtendableEventMethods;
 use crate::dom::bindings::codegen::Bindings::ExtendableMessageEventBinding::{
@@ -116,7 +116,7 @@ impl ExtendableMessageEvent {
     fn new(
         cx: &mut JSContext,
         global: &GlobalScope,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         data: HandleValue,
@@ -145,7 +145,7 @@ impl ExtendableMessageEvent {
         cx: &mut JSContext,
         global: &GlobalScope,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         data: HandleValue,
@@ -224,7 +224,7 @@ impl ExtendableMessageEventMethods<crate::DomTypeHolder> for ExtendableMessageEv
             cx,
             global,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             init.parent.parent.bubbles,
             init.parent.parent.cancelable,
             init.data.as_handle_value(),

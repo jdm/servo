@@ -392,11 +392,11 @@ struct PendingScrollEvent {
     target: Dom<EventTarget>,
     /// The kind of event.
     #[no_trace]
-    event: Atom,
+    event: LocalName,
 }
 
 impl PendingScrollEvent {
-    fn equivalent(&self, target: &EventTarget, event: &Atom) -> bool {
+    fn equivalent(&self, target: &EventTarget, event: &LocalName) -> bool {
         &*self.target == target && self.event == *event
     }
 }
@@ -1261,7 +1261,7 @@ impl Document {
                 let event = PageTransitionEvent::new(
                     cx,
                     window,
-                    atom!("pageshow"),
+                    local_name!("pageshow"),
                     false, // bubbles
                     false, // cancelable
                     true, // persisted
@@ -1720,7 +1720,7 @@ impl Document {
 
         // Step 4. Fire an event named readystatechange at document.
         self.upcast::<EventTarget>()
-            .fire_event(cx, atom!("readystatechange"));
+            .fire_event(cx, local_name!("readystatechange"));
     }
 
     /// Return whether scripting is enabled or not
@@ -1826,7 +1826,7 @@ impl Document {
             .borrow()
             .iter()
             .filter_map(|pending_event| {
-                if &*pending_event.event == "scroll" {
+                if pending_event.event == local_name!("scroll") {
                     Some(pending_event.target.as_rooted())
                 } else {
                     None
@@ -1852,7 +1852,7 @@ impl Document {
             // Step 1.3: If (target, "scrollend") is already in doc’s pending scroll
             // events, abort these steps.
             let mut pending_scroll_events = document.pending_scroll_events.borrow_mut();
-            let event = "scrollend".into();
+            let event = local_name!("scrollend");
             if pending_scroll_events
                 .iter()
                 .any(|existing| existing.equivalent(&target, &event))
@@ -1863,7 +1863,7 @@ impl Document {
             // > Step 1.4: Append (target, "scrollend") to doc’s pending scroll events.
             pending_scroll_events.push(PendingScrollEvent {
                 target: target.as_traced(),
-                event: "scrollend".into(),
+                event,
             });
         }
 
@@ -1920,7 +1920,7 @@ impl Document {
     pub(crate) fn finish_handle_scroll_event(&self, event_target: &EventTarget) {
         // Step 3.
         // > If the element is already in doc’s pending scroll event targets, abort these steps.
-        let event = "scroll".into();
+        let event = local_name!("scroll");
         if self
             .pending_scroll_events
             .borrow()
@@ -1936,7 +1936,7 @@ impl Document {
             .borrow_mut()
             .push(PendingScrollEvent {
                 target: Dom::from_ref(event_target),
-                event: "scroll".into(),
+                event: local_name!("scroll"),
             });
     }
 
@@ -2382,7 +2382,7 @@ impl Document {
                         HashChangeEvent::new(
                             cx,
                             &window,
-                            atom!("hashchange"),
+                            local_name!("hashchange"),
                             false,
                             false,
                             old_url,
@@ -2460,14 +2460,14 @@ impl Document {
         let beforeunload_event = BeforeUnloadEvent::new(
             cx,
             &self.window,
-            atom!("beforeunload"),
+            local_name!("beforeunload"),
             EventBubbles::Bubbles,
             EventCancelable::Cancelable,
         );
         let event = beforeunload_event.upcast::<Event>();
         event.set_trusted(true);
         let event_target = self.window.upcast::<EventTarget>();
-        let has_listeners = event_target.has_listeners_for(&atom!("beforeunload"));
+        let has_listeners = event_target.has_listeners_for(&local_name!("beforeunload"));
         self.window.dispatch_event_with_target_override(cx, event);
         // TODO: Step 6, decrease the event loop's termination nesting level by 1.
         // Step 7
@@ -2532,7 +2532,7 @@ impl Document {
             let event = PageTransitionEvent::new(
                 cx,
                 &self.window,
-                atom!("pagehide"),
+                local_name!("pagehide"),
                 false,                  // bubbles
                 false,                  // cancelable
                 self.salvageable.get(), // persisted
@@ -2548,13 +2548,13 @@ impl Document {
             let event = Event::new(
                 cx,
                 self.window.upcast(),
-                atom!("unload"),
+                local_name!("unload"),
                 EventBubbles::Bubbles,
                 EventCancelable::Cancelable,
             );
             event.set_trusted(true);
             let event_target = self.window.upcast::<EventTarget>();
-            let has_listeners = event_target.has_listeners_for(&atom!("unload"));
+            let has_listeners = event_target.has_listeners_for(&local_name!("unload"));
             self.window.dispatch_event_with_target_override(cx, &event);
             self.fired_unload.set(true);
             // Step 9
@@ -2686,7 +2686,7 @@ impl Document {
                 let load_event = Event::new(
                     cx,
                     window.upcast(),
-                    atom!("load"),
+                    local_name!("load"),
                     EventBubbles::DoesNotBubble,
                     EventCancelable::NotCancelable,
                 );
@@ -2715,7 +2715,7 @@ impl Document {
                 let page_show_event = PageTransitionEvent::new(
                     cx,
                     window,
-                    atom!("pageshow"),
+                    local_name!("pageshow"),
                     false, // bubbles
                     false, // cancelable
                     false, // persisted
@@ -2953,7 +2953,7 @@ impl Document {
                 let document = document.root();
                 update_with_current_instant(&document.navigation_timing.dom_content_loaded_event_start);
                 // Step 6.2. Fire an event named DOMContentLoaded at the Document object, with its bubbles attribute initialized to true.
-                document.upcast::<EventTarget>().fire_bubbling_event(cx, atom!("DOMContentLoaded"));
+                document.upcast::<EventTarget>().fire_bubbling_event(cx, local_name!("DOMContentLoaded"));
                 // Step 6.3. Set the Document's load timing info's DOM content loaded event end time to
                 // the current high resolution time given the Document's relevant global object.
                 update_with_current_instant(&document.navigation_timing.dom_content_loaded_event_end);
@@ -5623,7 +5623,7 @@ impl Document {
 
         // Step 7 Fire an event named visibilitychange at document, with its bubbles attribute initialized to true.
         self.upcast::<EventTarget>()
-            .fire_bubbling_event(cx, atom!("visibilitychange"));
+            .fire_bubbling_event(cx, local_name!("visibilitychange"));
     }
 
     /// <https://html.spec.whatwg.org/multipage/#is-initial-about:blank>
@@ -5872,7 +5872,7 @@ impl Document {
     /// Queue `online` or `offline` events on this `Document`'s `Window` and on its
     /// dedicated workers.
     pub(crate) fn queue_online_offline_events(&self, online: bool) {
-        let event_name = Atom::from(if online { "online" } else { "offline" });
+        let event_name = LocalName::from(if online { "online" } else { "offline" });
         let window = self.window();
         let global_scope = window.as_global_scope();
 

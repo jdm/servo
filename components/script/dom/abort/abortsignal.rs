@@ -222,7 +222,7 @@ impl AbortSignal {
         self.abort_algorithms.borrow_mut().clear();
 
         // Step 3. Fire an event named abort at signal.
-        self.upcast::<EventTarget>().fire_event(cx, atom!("abort"));
+        self.upcast::<EventTarget>().fire_event(cx, local_name!("abort"));
     }
 
     /// <https://dom.spec.whatwg.org/#abortsignal-aborted>
@@ -302,7 +302,7 @@ impl AbortSignal {
     /// Whether this signal has any listeners for its "abort" event.
     fn has_abort_listeners(&self) -> bool {
         self.upcast::<EventTarget>()
-            .has_listeners_for(&atom!("abort"))
+            .has_listeners_for(&local_name!("abort"))
     }
 
     /// <https://dom.spec.whatwg.org/#abort-signal-garbage-collection>

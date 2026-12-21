@@ -240,7 +240,7 @@ impl HTMLTrackElement {
             .queue(task!(failed_to_load: move |cx| {
                 let track = this.root();
                 track.readiness_state.set(TextTrackReadinessState::FailedToLoad);
-                track.upcast::<EventTarget>().fire_event(cx, atom!("error"));
+                track.upcast::<EventTarget>().fire_event(cx, local_name!("error"));
             }));
     }
 }
@@ -689,7 +689,7 @@ impl FetchResponseListener for HTMLTrackElementFetchListener {
                         let track = track.root();
                         *track.last_successful_load.borrow_mut() = Some(url);
                         track.readiness_state.set(TextTrackReadinessState::Loaded);
-                        track.upcast::<EventTarget>().fire_event(cx, atom!("load"));
+                        track.upcast::<EventTarget>().fire_event(cx, local_name!("load"));
                     }));
             } else {
                 // > If fetching does not fail, but the type of the resource is not a supported text track format,

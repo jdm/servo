@@ -8,7 +8,7 @@ use js::rust::HandleObject;
 use script_bindings::cell::DomRefCell;
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::StorageEventBinding;
@@ -76,7 +76,7 @@ impl StorageEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         global: &Window,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         key: Option<DOMString>,
@@ -105,7 +105,7 @@ impl StorageEvent {
         cx: &mut JSContext,
         global: &Window,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         key: Option<DOMString>,
@@ -155,7 +155,7 @@ impl StorageEventMethods<crate::DomTypeHolder> for StorageEvent {
             cx,
             global,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             bubbles,
             cancelable,
             key,
@@ -216,7 +216,7 @@ impl StorageEventMethods<crate::DomTypeHolder> for StorageEvent {
         storageArea: Option<&Storage>,
     ) {
         self.event
-            .init_event(Atom::from(type_), bubbles, cancelable);
+            .init_event(LocalName::from(type_), bubbles, cancelable);
         *self.key.borrow_mut() = key.map(|domstring| domstring.traced());
         *self.old_value.borrow_mut() = oldValue.map(|domstring| domstring.traced());
         *self.new_value.borrow_mut() = newValue.map(|domstring| domstring.traced());

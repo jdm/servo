@@ -9696,8 +9696,8 @@ dependencies = [
  "servo-script-bindings",
  "servo-url",
  "servo-webgpu-traits",
- "stylo_atoms",
  "trait-set",
+ "web_atoms",
 ]
 
 [[package]]
@@ -11947,8 +11947,6 @@ dependencies = [
 [[package]]
 name = "web_atoms"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7572660c8890448ba236b7376f27e389c6a7e1c70195622faced601f855c0ada"
 dependencies = [
  "phf",
  "phf_codegen",

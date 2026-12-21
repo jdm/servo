@@ -566,7 +566,7 @@ impl TaskOnce for ConnectionEstablishedTask {
         };
 
         // Step 4.
-        ws.upcast().fire_event(cx, atom!("open"));
+        ws.upcast().fire_event(cx, local_name!("open"));
     }
 }
 
@@ -612,7 +612,7 @@ impl TaskOnce for CloseTask {
 
         // Step 2.
         if self.failed {
-            ws.upcast().fire_event(cx, atom!("error"));
+            ws.upcast().fire_event(cx, local_name!("error"));
         }
 
         // Step 3.

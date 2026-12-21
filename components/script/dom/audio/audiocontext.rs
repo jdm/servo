@@ -187,7 +187,7 @@ impl AudioContextMethods<crate::DomTypeHolder> for AudioContext {
                             base_context.set_state_attribute(AudioContextState::Suspended);
                             context.global().task_manager().dom_manipulation_task_source().queue_simple_event(
                                 context.upcast(),
-                                atom!("statechange"),
+                                local_name!("statechange"),
                             );
                         }
                     })
@@ -250,7 +250,7 @@ impl AudioContextMethods<crate::DomTypeHolder> for AudioContext {
                             base_context.set_state_attribute(AudioContextState::Closed);
                             context.global().task_manager().dom_manipulation_task_source().queue_simple_event(
                                 context.upcast(),
-                                atom!("statechange"),
+                                local_name!("statechange"),
                             );
                         }
                     })

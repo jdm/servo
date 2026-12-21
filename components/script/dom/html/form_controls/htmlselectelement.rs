@@ -619,7 +619,7 @@ impl HTMLSelectElement {
                 this.upcast::<EventTarget>()
                     .fire_event_with_params(
                         cx,
-                        atom!("input"),
+                        local_name!("input"),
                         EventBubbles::Bubbles,
                         EventCancelable::NotCancelable,
                         EventComposed::Composed,
@@ -628,7 +628,7 @@ impl HTMLSelectElement {
                 // Step 3. Fire an event named change at the select element, with the bubbles attribute initialized
                 // to true.
                 this.upcast::<EventTarget>()
-                    .fire_bubbling_event(cx, atom!("change"));
+                    .fire_bubbling_event(cx, local_name!("change"));
             }));
     }
 

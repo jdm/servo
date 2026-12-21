@@ -5,7 +5,7 @@
 use dom_struct::dom_struct;
 use js::rust::HandleObject;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::Event_Binding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::RTCTrackEventBinding::{self, RTCTrackEventMethods};
@@ -34,7 +34,7 @@ impl RTCTrackEvent {
     pub(crate) fn new(
         cx: &mut js::context::JSContext,
         window: &Window,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         track: &MediaStreamTrack,
@@ -46,7 +46,7 @@ impl RTCTrackEvent {
         cx: &mut js::context::JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         track: &MediaStreamTrack,
@@ -78,7 +78,7 @@ impl RTCTrackEventMethods<crate::DomTypeHolder> for RTCTrackEvent {
             cx,
             window,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             init.parent.bubbles,
             init.parent.cancelable,
             &init.track,

@@ -7,7 +7,7 @@ use js::context::JSContext;
 use js::rust::HandleObject;
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::CloseEventBinding;
 use crate::dom::bindings::codegen::Bindings::CloseEventBinding::CloseEventMethods;
@@ -42,7 +42,7 @@ impl CloseEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         global: &GlobalScope,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         wasClean: bool,
@@ -59,7 +59,7 @@ impl CloseEvent {
         cx: &mut JSContext,
         global: &GlobalScope,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         wasClean: bool,
@@ -91,7 +91,7 @@ impl CloseEventMethods<crate::DomTypeHolder> for CloseEvent {
             cx,
             global,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             bubbles,
             cancelable,
             init.wasClean,

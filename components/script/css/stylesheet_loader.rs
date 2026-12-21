@@ -321,8 +321,8 @@ impl StylesheetContext {
             // Only fire an event if we have no more pending events
             // (in which case `owner.load_finished` would return None)
             let event = match any_failed {
-                true => atom!("error"),
-                false => atom!("load"),
+                true => local_name!("error"),
+                false => local_name!("load"),
             };
             element.upcast::<EventTarget>().fire_event(cx, event);
         }

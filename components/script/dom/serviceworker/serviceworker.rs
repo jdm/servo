@@ -80,7 +80,7 @@ impl ServiceWorker {
 
     pub(crate) fn dispatch_simple_error(cx: &mut JSContext, address: TrustedServiceWorkerAddress) {
         let service_worker = address.root();
-        service_worker.upcast().fire_event(cx, atom!("error"));
+        service_worker.upcast().fire_event(cx, local_name!("error"));
     }
 
     pub(crate) fn get_script_url(&self) -> ServoUrl {

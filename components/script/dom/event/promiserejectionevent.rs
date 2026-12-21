@@ -8,7 +8,7 @@ use js::jsapi::{Heap, JSObject};
 use js::jsval::JSVal;
 use js::rust::{HandleObject, HandleValue, MutableHandleObject, MutableHandleValue};
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::PromiseRejectionEventBinding::{
@@ -43,7 +43,7 @@ impl PromiseRejectionEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         global: &GlobalScope,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         promise: &Promise,
@@ -66,7 +66,7 @@ impl PromiseRejectionEvent {
         cx: &mut JSContext,
         global: &GlobalScope,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         promise: HandleObject,
@@ -107,7 +107,7 @@ impl PromiseRejectionEventMethods<crate::DomTypeHolder> for PromiseRejectionEven
             cx,
             global,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             bubbles,
             cancelable,
             unsafe { HandleObject::from_raw(init.promise.handle()) },

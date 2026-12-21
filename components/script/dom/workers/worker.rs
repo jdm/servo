@@ -133,7 +133,7 @@ impl Worker {
         address: TrustedWorkerAddress,
     ) {
         let worker = address.root();
-        worker.upcast().fire_event(cx, atom!("error"));
+        worker.upcast().fire_event(cx, local_name!("error"));
     }
 
     /// <https://html.spec.whatwg.org/multipage/#dom-dedicatedworkerglobalscope-postmessage>

@@ -12,7 +12,7 @@ use js::rust::{HandleObject, HandleValue, MutableHandleValue};
 use script_bindings::cell::DomRefCell;
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::ErrorEventBinding::{
     ErrorEventInit, ErrorEventMethods,
@@ -60,7 +60,7 @@ impl ErrorEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         global: &GlobalScope,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         message: DOMString,
@@ -79,7 +79,7 @@ impl ErrorEvent {
         cx: &mut JSContext,
         global: &GlobalScope,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         message: DOMString,
@@ -133,7 +133,7 @@ impl ErrorEventMethods<crate::DomTypeHolder> for ErrorEvent {
             cx,
             global,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             bubbles,
             cancelable,
             msg,

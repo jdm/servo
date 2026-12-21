@@ -83,7 +83,7 @@ impl AudioScheduledSourceNodeMethods<crate::DomTypeHolder> for AudioScheduledSou
                 let this = this.root();
                 this.global().task_manager().dom_manipulation_task_source().queue_simple_event(
                     this.upcast(),
-                    atom!("ended"),
+                    local_name!("ended"),
                     );
             }));
         });

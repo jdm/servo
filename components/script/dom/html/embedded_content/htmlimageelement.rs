@@ -29,7 +29,6 @@ use script_bindings::dom::UnrootedDom;
 use servo_base::cross_process_instant::CrossProcessInstant;
 use servo_url::ServoUrl;
 use servo_url::origin::MutableOrigin;
-use style::Atom;
 use style::attr::{AttrValue, LengthOrPercentageOrAuto, parse_unsigned_integer};
 
 use crate::dom::activation::Activatable;
@@ -446,7 +445,7 @@ impl HTMLImageElement {
         self.process_image_that_finished_loading();
     }
 
-    fn fire_event_including_host(&self, cx: &mut JSContext, event: Atom) {
+    fn fire_event_including_host(&self, cx: &mut JSContext, event: LocalName) {
         // https://html.spec.whatwg.org/multipage/#image-button-state-(type=image)
         // This is the case for an `<input type="image">` where in the shadow
         // tree of that `<input>` element we use an `<img>`
@@ -547,17 +546,17 @@ impl HTMLImageElement {
 
         // Fire image.onload and loadend
         if trigger_image_load {
-            self.fire_event_including_host(cx, atom!("load"));
+            self.fire_event_including_host(cx, local_name!("load"));
             // TODO: https://html.spec.whatwg.org/multipage/#fire-a-progress-event-or-event
             self.upcast::<EventTarget>()
-                .fire_event(cx, atom!("loadend"));
+                .fire_event(cx, local_name!("loadend"));
         }
 
         // Fire image.onerror
         if trigger_image_error {
-            self.fire_event_including_host(cx, atom!("error"));
+            self.fire_event_including_host(cx, local_name!("error"));
             self.upcast::<EventTarget>()
-                .fire_event(cx, atom!("loadend"));
+                .fire_event(cx, local_name!("loadend"));
         }
     }
 
@@ -861,7 +860,7 @@ impl HTMLImageElement {
                     let has_src_attribute = this.upcast::<Element>().has_attribute(&local_name!("src"));
 
                     if has_src_attribute || this.uses_srcset_or_picture() {
-                        this.upcast::<EventTarget>().fire_event(cx, atom!("error"));
+                        this.upcast::<EventTarget>().fire_event(cx, local_name!("error"));
                     }
                 }));
 
@@ -904,7 +903,7 @@ impl HTMLImageElement {
                     // Step 13.4.2. If maybe omit events is not set or previousURL is not equal to
                     // selected source, then fire an event named error at the img element.
                     // TODO: Add missing `maybe omit events` flag and previousURL.
-                    this.upcast::<EventTarget>().fire_event(cx, atom!("error"));
+                    this.upcast::<EventTarget>().fire_event(cx, local_name!("error"));
                 }));
 
             // Step 13.5. Return.
@@ -1041,7 +1040,7 @@ impl HTMLImageElement {
                             // Step 7.4.7.3. If maybe omit events is not set or previousURL is not
                             // equal to urlString, then fire an event named load at the img element.
                             // TODO: Add missing `maybe omit events` flag and previousURL.
-                            this.fire_event_including_host(cx, atom!("load"));
+                            this.fire_event_including_host(cx, local_name!("load"));
                         }));
 
                     // Step 7.4.8. Abort the update the image data algorithm.
@@ -1342,7 +1341,7 @@ impl HTMLImageElement {
                 this.upcast::<Node>().dirty(cx.no_gc(), NodeDamage::Other);
 
                 // Step 16.7. Fire an event named load at the img element.
-                this.upcast::<EventTarget>().fire_event(cx, atom!("load"));
+                this.upcast::<EventTarget>().fire_event(cx, local_name!("load"));
             }));
     }
 
@@ -2092,7 +2091,7 @@ impl VirtualMethods for HTMLImageElement {
     }
 
     fn handle_event(&self, cx: &mut JSContext, event: &Event) {
-        if event.type_() != atom!("click") {
+        if event.type_() != local_name!("click") {
             return;
         }
 

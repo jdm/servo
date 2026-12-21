@@ -6,7 +6,7 @@ use dom_struct::dom_struct;
 use js::context::JSContext;
 use js::rust::HandleObject;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::RTCErrorEventBinding::{
@@ -36,7 +36,7 @@ impl RTCErrorEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         window: &Window,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         error: &RTCError,
@@ -48,7 +48,7 @@ impl RTCErrorEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         error: &RTCError,
@@ -80,7 +80,7 @@ impl RTCErrorEventMethods<crate::DomTypeHolder> for RTCErrorEvent {
             cx,
             window,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             init.parent.bubbles,
             init.parent.cancelable,
             &init.error,

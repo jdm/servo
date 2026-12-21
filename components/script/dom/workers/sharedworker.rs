@@ -157,7 +157,7 @@ impl SharedWorkerMethods<crate::DomTypeHolder> for SharedWorker {
                         }
                     },
                     Ok(SharedWorkerClientMessage::Error) => {
-                        worker.upcast().fire_event(cx, atom!("error"));
+                        worker.upcast().fire_event(cx, local_name!("error"));
                     },
                     Ok(SharedWorkerClientMessage::CspViolations(violations)) => {
                         let mut realm = enter_auto_realm(cx, &*global);
@@ -168,7 +168,7 @@ impl SharedWorkerMethods<crate::DomTypeHolder> for SharedWorker {
                     },
                     Err(error) => {
                         warn!("Failed to receive SharedWorker manager reply: {error}");
-                        worker.upcast().fire_event(cx, atom!("error"));
+                        worker.upcast().fire_event(cx, local_name!("error"));
                     },
                 }
             }));

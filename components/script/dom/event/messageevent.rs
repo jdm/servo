@@ -12,7 +12,7 @@ use js::rust::{HandleObject, HandleValue, MutableHandleValue};
 use script_bindings::cell::DomRefCell;
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::MessageEventBinding::{
@@ -143,7 +143,7 @@ impl MessageEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         global: &GlobalScope,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         data: HandleValue,
@@ -172,7 +172,7 @@ impl MessageEvent {
         cx: &mut JSContext,
         global: &GlobalScope,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         data: HandleValue,
@@ -258,7 +258,7 @@ impl MessageEventMethods<crate::DomTypeHolder> for MessageEvent {
             cx,
             global,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             init.parent.bubbles,
             init.parent.cancelable,
             init.data.as_handle_value(),
@@ -345,6 +345,6 @@ impl MessageEventMethods<crate::DomTypeHolder> for MessageEvent {
             .collect();
         self.frozen_ports.clear();
         self.event
-            .init_event(Atom::from(type_), bubbles, cancelable);
+            .init_event(LocalName::from(type_), bubbles, cancelable);
     }
 }

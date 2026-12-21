@@ -7,7 +7,7 @@ use std::cell::Cell;
 use dom_struct::dom_struct;
 use js::context::JSContext;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::IDBVersionChangeEventBinding::{
@@ -40,7 +40,7 @@ impl IDBVersionChangeEvent {
     pub fn new(
         cx: &mut JSContext,
         global: &GlobalScope,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         old_version: u64,
@@ -63,7 +63,7 @@ impl IDBVersionChangeEvent {
         cx: &mut JSContext,
         global: &GlobalScope,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         old_version: u64,
@@ -90,7 +90,7 @@ impl IDBVersionChangeEvent {
         cx: &mut JSContext,
         global: &GlobalScope,
         target: &EventTarget,
-        event_type: Atom,
+        event_type: LocalName,
         old_version: u64,
         new_version: Option<u64>,
     ) -> bool {
@@ -137,7 +137,7 @@ impl IDBVersionChangeEventMethods<crate::DomTypeHolder> for IDBVersionChangeEven
             cx,
             global,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             init.parent.bubbles,
             init.parent.cancelable,
             init.oldVersion,

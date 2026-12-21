@@ -9,7 +9,7 @@ use js::context::JSContext;
 use js::rust::HandleObject;
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::MediaQueryListEventBinding::{
@@ -50,7 +50,7 @@ impl MediaQueryListEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         global: &GlobalScope,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         media: DOMString,
@@ -64,7 +64,7 @@ impl MediaQueryListEvent {
         cx: &mut JSContext,
         global: &GlobalScope,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         media: DOMString,
@@ -92,7 +92,7 @@ impl MediaQueryListEventMethods<crate::DomTypeHolder> for MediaQueryListEvent {
             cx,
             window.as_global_scope(),
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             init.parent.bubbles,
             init.parent.cancelable,
             init.media.clone(),

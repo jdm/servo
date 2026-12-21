@@ -19,6 +19,8 @@ extern crate log;
 extern crate malloc_size_of_derive;
 #[macro_use]
 extern crate stylo_atoms;
+#[macro_use]
+extern crate web_atoms;
 
 #[macro_use]
 mod tasks;

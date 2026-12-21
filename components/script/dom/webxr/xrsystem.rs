@@ -13,8 +13,8 @@ use script_bindings::reflector::reflect_dom_object;
 use servo_base::generic_channel::GenericCallback;
 use servo_base::id::PipelineId;
 use servo_config::pref;
-use stylo_atoms::Atom;
 use webxr_api::{Error as XRError, Session, SessionInit, SessionMode};
+use web_atoms::LocalName;
 
 use crate::conversions::Convert;
 use crate::dom::SimpleEventTask;
@@ -79,7 +79,7 @@ impl XRSystem {
                 let this = this.clone();
                 task_source.queue(SimpleEventTask {
                     target: this,
-                    name: Atom::from("devicechange"),
+                    name: LocalName::from("devicechange"),
                 });
             }
         })
@@ -325,7 +325,7 @@ impl XRSystem {
                 // The sessionavailable event indicates user intent to enter an XR session
                 let xr = xr.root();
                     let _guard = ScriptThread::user_interacting_guard();
-                    xr.upcast::<EventTarget>().fire_bubbling_event(cx, atom!("sessionavailable"));
+                    xr.upcast::<EventTarget>().fire_bubbling_event(cx, local_name!("sessionavailable"));
             }));
     }
 }

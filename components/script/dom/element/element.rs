@@ -4636,7 +4636,7 @@ impl ElementMethods<crate::DomTypeHolder> for Element {
                         .overlay_handler()
                         .append_to_list_of_pending_fullscreen_events(
                             cx.no_gc(),
-                            atom!("fullscreenerror"),
+                            local_name!("fullscreenerror"),
                             &this,
                         );
 
@@ -4699,7 +4699,7 @@ impl ElementMethods<crate::DomTypeHolder> for Element {
                     doc.overlay_handler()
                         .append_to_list_of_pending_fullscreen_events(
                             cx.no_gc(),
-                            atom!("fullscreenchange"),
+                            local_name!("fullscreenchange"),
                             &element,
                         );
                 }

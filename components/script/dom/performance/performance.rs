@@ -482,7 +482,7 @@ impl Performance {
 
             if !self.can_add_resource_timing_entry() {
                 self.upcast::<EventTarget>()
-                    .fire_event(cx, atom!("resourcetimingbufferfull"));
+                    .fire_event(cx, local_name!("resourcetimingbufferfull"));
             }
             self.copy_secondary_resource_timing_buffer();
             let no_of_excess_entries_after = self.resource_timing_secondary_entries.borrow().len();

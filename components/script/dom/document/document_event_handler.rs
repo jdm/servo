@@ -54,11 +54,11 @@ use servo_constellation_traits::{
     KeyboardScroll, LoadData, NavigationHistoryBehavior, ScriptToConstellationMessage,
 };
 use servo_url::ServoUrl;
-use style::Atom;
 use style::values::computed::Image as StyleImage;
 use style_traits::CSSPixel;
 use url::Url;
 use webrender_api::ExternalScrollId;
+use web_atoms::LocalName;
 
 #[cfg(feature = "gamepad")]
 use crate::dom::bindings::codegen::Bindings::PermissionStatusBinding::PermissionName;
@@ -1108,7 +1108,7 @@ impl DocumentEventHandler {
         .unwrap_or_else(|| DomRoot::from_ref(new_target.upcast::<EventTarget>()));
 
         if !is_compatibility_event_for_touch {
-            let pointer_event = mouse_event.to_pointer_event(cx, Atom::from("pointermove"));
+            let pointer_event = mouse_event.to_pointer_event(cx, local_name!("pointermove"));
             pointer_event.upcast::<Event>().set_composed(true);
             pointer_event.upcast::<Event>().fire(cx, &pointer_target);
 
@@ -1355,8 +1355,8 @@ impl DocumentEventHandler {
         }
 
         let mouse_event_type = match mouse_button_event.action {
-            embedder_traits::MouseButtonAction::Up => atom!("mouseup"),
-            embedder_traits::MouseButtonAction::Down => atom!("mousedown"),
+            embedder_traits::MouseButtonAction::Up => local_name!("mouseup"),
+            embedder_traits::MouseButtonAction::Down => local_name!("mousedown"),
         };
 
         let mouse_button = mouse_button_event.button;
@@ -1582,7 +1582,7 @@ impl DocumentEventHandler {
             return;
         }
 
-        let mut dispatch_button_event = |event_name: Atom, click_count: usize| {
+        let mut dispatch_button_event = |event_name: LocalName, click_count: usize| {
             let mouse_event = MouseEvent::for_platform_button_event(
                 cx,
                 event_name,
@@ -1610,7 +1610,7 @@ impl DocumentEventHandler {
                 self.most_recently_clicked_element.set(Some(element));
 
                 element.set_click_in_progress(true);
-                dispatch_button_event(atom!("click"), click_count);
+                dispatch_button_event(local_name!("click"), click_count);
                 element.set_click_in_progress(false);
 
                 // The firing of "dblclick" events is dependent on the platform, so we have
@@ -1622,7 +1622,7 @@ impl DocumentEventHandler {
                 // We follow the latter approach here, considering that every sequence of
                 // even numbered clicks is a series of double clicks.
                 if click_count.is_multiple_of(2) {
-                    dispatch_button_event(Atom::from("dblclick"), 2);
+                    dispatch_button_event(local_name!("dblclick"), 2);
                 }
             },
             // From <https://w3c.github.io/pointerevents/#dfn-auxclick>:
@@ -1637,7 +1637,7 @@ impl DocumentEventHandler {
             MouseButton::Back |
             MouseButton::Forward |
             MouseButton::Other(..) => {
-                let event_flags = dispatch_button_event(Atom::from("auxclick"), click_count);
+                let event_flags = dispatch_button_event(local_name!("auxclick"), click_count);
                 if !event_flags.intersects(EventFlags::Canceled | EventFlags::Handled) &&
                     event.button == MouseButton::Auxiliary
                 {
@@ -2112,7 +2112,7 @@ impl DocumentEventHandler {
         // the callback of a keydown event we cancel the event, but also pass on focus
         // to another element. In that case, the newly script focused element should
         // still match `:focus-visible`.
-        if event_type == atom!("keydown") {
+        if event_type == local_name!("keydown") {
             self.window
                 .Document()
                 .focus_handler()
@@ -2161,7 +2161,7 @@ impl DocumentEventHandler {
             let keypress_event = KeyboardEvent::new_with_platform_keyboard_event(
                 cx,
                 &self.window,
-                atom!("keypress"),
+                local_name!("keypress"),
                 &keyboard_event.event,
             );
             keypress_event.upcast::<Event>().set_composed(true);
@@ -2666,7 +2666,7 @@ impl DocumentEventHandler {
             return;
         }
 
-        node.fire_synthetic_pointer_event_not_trusted(cx, atom!("click"));
+        node.fire_synthetic_pointer_event_not_trusted(cx, local_name!("click"));
         event.upcast::<Event>().mark_as_handled();
     }
 

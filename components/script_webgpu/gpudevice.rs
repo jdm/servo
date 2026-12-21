@@ -40,7 +40,7 @@ use script_bindings::routed_promise::RoutedPromiseListener;
 use script_bindings::trace::RootedTraceableBox;
 use script_bindings::traits::{DomEventTrait, DomExceptionTrait};
 use script_bindings::{DomTypes, cformat, task};
-use stylo_atoms::atom;
+use web_atoms::local_name;
 use webgpu_traits::{
     BlendState, ColorTargetState, ColorWrites, DepthBiasState, DepthStencilState, Features,
     FragmentState, Limits, MultisampleState, PipelineError, RenderPipelineDescriptor,
@@ -265,7 +265,7 @@ where
                     error: error.as_traced(),
                 });
 
-                let event = GPUUncapturedErrorEvent::new(cx, &*global, atom!("uncapturederror"), &dictionary);
+                let event = GPUUncapturedErrorEvent::new(cx, &*global, local_name!("uncapturederror"), &dictionary);
                 event.upcast::<D::Event>().fire(cx, this.upcast());
             }
         ));

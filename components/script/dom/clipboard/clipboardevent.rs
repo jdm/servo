@@ -8,7 +8,7 @@ use js::rust::HandleObject;
 use script_bindings::match_domstring_ascii;
 use script_bindings::reflector::reflect_dom_object_with_proto;
 use script_bindings::str::DOMString;
-use style::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::ClipboardEventBinding::{
     ClipboardEventInit, ClipboardEventMethods,
@@ -29,12 +29,12 @@ pub(crate) enum ClipboardEventType {
     Copy,
     Cut,
     Paste,
-    Other(Atom),
+    Other(LocalName),
 }
 
 impl ClipboardEventType {
-    /// Convert this [`ClipboardEventType`] to an `Atom` for use in creating DOM events.
-    pub(crate) fn as_atom(&self) -> Atom {
+    /// Convert this [`ClipboardEventType`] to an `LocalName` for use in creating DOM events.
+    pub(crate) fn as_atom(&self) -> LocalName {
         match self {
             ClipboardEventType::Change => "clipboardchange".into(),
             ClipboardEventType::Copy => "copy".into(),

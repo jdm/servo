@@ -622,7 +622,7 @@ impl GlobalScope {
         worker.set_state(state);
 
         // Step 4.5: Fire an event named statechange at workerObj.
-        worker.upcast().fire_event(cx, atom!("statechange"));
+        worker.upcast().fire_event(cx, local_name!("statechange"));
 
         self.send_service_worker_state_update_done(worker_id);
     }
@@ -724,7 +724,7 @@ impl GlobalScope {
         };
 
         // Fire an event named close at otherPort.
-        dom_port.upcast().fire_event(cx, atom!("close"));
+        dom_port.upcast().fire_event(cx, local_name!("close"));
 
         let res = self.script_to_constellation_chan().send(
             ScriptToConstellationMessage::DisentanglePorts(port_id, None),
@@ -830,7 +830,7 @@ impl GlobalScope {
         // Fire an event named close at `otherPort`.
         // Note: done here if the port is managed by the same global as `initialPort`.
         if let Some(dom_port) = dom_port {
-            dom_port.upcast().fire_event(cx, atom!("close"));
+            dom_port.upcast().fire_event(cx, local_name!("close"));
         }
 
         let chan = self.script_to_constellation_chan();
@@ -926,7 +926,7 @@ impl GlobalScope {
             if dom_port.disentangled() {
                 // <https://html.spec.whatwg.org/multipage/#disentangle>
                 // Fire an event named close at otherPort.
-                dom_port.upcast().fire_event(cx, atom!("close"));
+                dom_port.upcast().fire_event(cx, local_name!("close"));
 
                 let res = self.script_to_constellation_chan().send(
                     ScriptToConstellationMessage::DisentanglePorts(*port_id, None),

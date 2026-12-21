@@ -28,7 +28,7 @@ use script_bindings::trace::RootedTraceableBox;
 use servo_constellation_traits::ConstellationInterest;
 use servo_url::ServoUrl;
 use style::str::HTML_SPACE_CHARACTERS;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::conversions::Convert;
 use crate::dom::abortsignal::{AbortAlgorithm, RemovableDomEventListener};
@@ -143,7 +143,7 @@ fn get_compiled_handler(
     cx: &mut JSContext,
     inline_listener: &RefCell<InlineEventListener>,
     owner: &EventTarget,
-    ty: &Atom,
+    ty: &LocalName,
 ) -> Option<CommonEventHandler> {
     rooted!(&in(cx) let listener = mem::replace(
         &mut *inline_listener.borrow_mut(),
@@ -176,7 +176,7 @@ impl EventListenerType {
         &self,
         cx: &mut JSContext,
         owner: &EventTarget,
-        ty: &Atom,
+        ty: &LocalName,
     ) -> Option<CompiledEventListener> {
         match *self {
             EventListenerType::Inline(ref inline) => {
@@ -371,7 +371,7 @@ impl EventListenerEntry {
         &self,
         cx: &mut JSContext,
         owner: &EventTarget,
-        ty: &Atom,
+        ty: &LocalName,
     ) -> Option<CompiledEventListener> {
         self.listener.get_compiled_listener(cx, owner, ty)
     }
@@ -415,7 +415,7 @@ impl EventListeners {
         &self,
         cx: &mut JSContext,
         owner: &EventTarget,
-        ty: &Atom,
+        ty: &LocalName,
     ) -> Option<CommonEventHandler> {
         for entry in &self.0 {
             if let EventListenerType::Inline(ref inline) = entry.borrow().listener {
@@ -434,7 +434,7 @@ impl EventListeners {
 }
 
 /// The set of event listeners registered on an [`EventTarget`], keyed by event type.
-type EventListenerMap = HashMapTracedValues<Atom, EventListeners, FxBuildHasher>;
+type EventListenerMap = HashMapTracedValues<LocalName, EventListeners, FxBuildHasher>;
 
 #[dom_struct]
 pub struct EventTarget {
@@ -468,22 +468,22 @@ impl EventTarget {
     /// Returns the [`ConstellationInterest`] associated with a given event type
     /// on this specific target, if any. The mapping depends on the concrete type
     /// of the EventTarget since the same event name can be used in multiple contexts.
-    fn interest_for_event_type(&self, ty: &Atom) -> Option<ConstellationInterest> {
-        if self.is::<Window>() && *ty == atom!("storage") {
+    fn interest_for_event_type(&self, ty: &LocalName) -> Option<ConstellationInterest> {
+        if self.is::<Window>() && *ty == local_name!("storage") {
             return Some(ConstellationInterest::StorageEvent);
         }
         None
     }
 
     /// Notify the global about a listener being added for a given event type.
-    fn notify_listener_added(&self, ty: &Atom) {
+    fn notify_listener_added(&self, ty: &LocalName) {
         if let Some(interest) = self.interest_for_event_type(ty) {
             self.global().register_interest(interest);
         }
     }
 
     /// Notify the global about a listener being removed for a given event type.
-    fn notify_listener_removed(&self, ty: &Atom) {
+    fn notify_listener_removed(&self, ty: &LocalName) {
         if let Some(interest) = self.interest_for_event_type(ty) {
             self.global().unregister_interest(interest);
         }
@@ -491,7 +491,7 @@ impl EventTarget {
 
     /// Determine if there are any listeners for a given event type.
     /// See <https://github.com/whatwg/dom/issues/453>.
-    pub(crate) fn has_listeners_for(&self, type_: &Atom) -> bool {
+    pub(crate) fn has_listeners_for(&self, type_: &LocalName) -> bool {
         match self
             .handlers
             .borrow()
@@ -503,7 +503,7 @@ impl EventTarget {
         }
     }
 
-    pub(crate) fn get_listeners_for(&self, type_: &Atom) -> EventListeners {
+    pub(crate) fn get_listeners_for(&self, type_: &LocalName) -> EventListeners {
         self.handlers
             .borrow()
             .as_ref()
@@ -528,7 +528,7 @@ impl EventTarget {
     }
 
     /// <https://dom.spec.whatwg.org/#default-passive-value>
-    fn default_passive_value(&self, ty: &Atom) -> bool {
+    fn default_passive_value(&self, ty: &LocalName) -> bool {
         // Return true if all of the following are true:
         let event_type = ty.trim_matches(HTML_SPACE_CHARACTERS);
 
@@ -564,7 +564,7 @@ impl EventTarget {
     }
 
     /// <https://html.spec.whatwg.org/multipage/#event-handler-attributes:event-handlers-11>
-    fn set_inline_event_listener(&self, ty: Atom, listener: &mut Option<InlineEventListener>) {
+    fn set_inline_event_listener(&self, ty: LocalName, listener: &mut Option<InlineEventListener>) {
         let mut handlers = self.ensure_handlers();
         let entries = match handlers.entry(ty.clone()) {
             Occupied(entry) => entry.into_mut(),
@@ -603,7 +603,7 @@ impl EventTarget {
         }
     }
 
-    pub(crate) fn remove_listener(&self, ty: &Atom, entry: &Rc<RefCell<EventListenerEntry>>) {
+    pub(crate) fn remove_listener(&self, ty: &LocalName, entry: &Rc<RefCell<EventListenerEntry>>) {
         let mut handlers = self.handlers.borrow_mut();
 
         if let Some(handlers) = handlers.as_mut() &&
@@ -621,7 +621,7 @@ impl EventTarget {
     }
 
     /// Determines if there are any non-passive listeners for a given event type.
-    pub(crate) fn has_non_passive_listener(&self, type_: &Atom) -> bool {
+    pub(crate) fn has_non_passive_listener(&self, type_: &LocalName) -> bool {
         self.get_listeners_for(type_)
             .iter()
             .any(|listener| !self.is_passive(listener))
@@ -630,7 +630,7 @@ impl EventTarget {
     fn get_inline_event_listener(
         &self,
         cx: &mut JSContext,
-        ty: &Atom,
+        ty: &LocalName,
     ) -> Option<CommonEventHandler> {
         let handlers = self.handlers.borrow();
         handlers
@@ -672,7 +672,7 @@ impl EventTarget {
             url,
         };
         self.set_inline_event_listener(
-            Atom::from(ty),
+            LocalName::from(ty),
             &mut Some(InlineEventListener::Uncompiled(handler)),
         );
     }
@@ -684,7 +684,7 @@ impl EventTarget {
         &self,
         cx: &mut JSContext,
         handler: &InternalRawUncompiledHandler,
-        ty: &Atom,
+        ty: &LocalName,
     ) -> Option<CommonEventHandler> {
         // Step 3.1
         let element = self.downcast::<Element>();
@@ -732,7 +732,7 @@ impl EventTarget {
             c"colno".as_ptr(),
             c"error".as_ptr(),
         ];
-        let is_error = ty == &atom!("error") && self.is::<Window>();
+        let is_error = ty == &local_name!("error") && self.is::<Window>();
         let args = if is_error { ERROR_ARG_NAMES } else { ARG_NAMES };
 
         let url = cformat!("{}", handler.url);
@@ -780,7 +780,7 @@ impl EventTarget {
             Some(CommonEventHandler::ErrorEventHandler(unsafe {
                 OnErrorEventHandlerNonNull::new(cx, funobj).to_traced()
             }))
-        } else if ty == &atom!("beforeunload") {
+        } else if ty == &local_name!("beforeunload") {
             Some(CommonEventHandler::BeforeUnloadEventHandler(unsafe {
                 OnBeforeUnloadEventHandlerNonNull::new(cx, funobj).to_traced()
             }))
@@ -803,7 +803,7 @@ impl EventTarget {
                 EventHandlerNonNull::new(cx, listener.callback()).to_traced()
             }))
         }));
-        self.set_inline_event_listener(Atom::from(ty), event_listener.as_mut_ref(cx.no_gc()));
+        self.set_inline_event_listener(LocalName::from(ty), event_listener.as_mut_ref(cx.no_gc()));
     }
 
     #[expect(unsafe_code)]
@@ -818,7 +818,7 @@ impl EventTarget {
                 OnErrorEventHandlerNonNull::new(cx, listener.callback()).to_traced()
             }))
         }));
-        self.set_inline_event_listener(Atom::from(ty), event_listener.as_mut_ref(cx.no_gc()));
+        self.set_inline_event_listener(LocalName::from(ty), event_listener.as_mut_ref(cx.no_gc()));
     }
 
     #[expect(unsafe_code)]
@@ -833,7 +833,7 @@ impl EventTarget {
                 OnBeforeUnloadEventHandlerNonNull::new(cx, listener.callback()).to_traced()
             }))
         }));
-        self.set_inline_event_listener(Atom::from(ty), event_listener.as_mut_ref(cx.no_gc()));
+        self.set_inline_event_listener(LocalName::from(ty), event_listener.as_mut_ref(cx.no_gc()));
     }
 
     #[expect(unsafe_code)]
@@ -842,7 +842,7 @@ impl EventTarget {
         cx: &mut JSContext,
         ty: &str,
     ) -> Option<RootedCallback<T>> {
-        rooted!(&in(cx) let listener = self.get_inline_event_listener(cx, &Atom::from(ty)));
+        rooted!(&in(cx) let listener = self.get_inline_event_listener(cx, &LocalName::from(ty)));
         unsafe {
             listener
                 .as_ref(cx.no_gc())
@@ -859,7 +859,7 @@ impl EventTarget {
     }
 
     /// <https://dom.spec.whatwg.org/#concept-event-fire>
-    pub(crate) fn fire_event(&self, cx: &mut js::context::JSContext, name: Atom) -> bool {
+    pub(crate) fn fire_event(&self, cx: &mut js::context::JSContext, name: LocalName) -> bool {
         self.fire_event_with_params(
             cx,
             name,
@@ -870,7 +870,7 @@ impl EventTarget {
     }
 
     /// <https://dom.spec.whatwg.org/#concept-event-fire>
-    pub(crate) fn fire_bubbling_event(&self, cx: &mut js::context::JSContext, name: Atom) -> bool {
+    pub(crate) fn fire_bubbling_event(&self, cx: &mut js::context::JSContext, name: LocalName) -> bool {
         self.fire_event_with_params(
             cx,
             name,
@@ -884,7 +884,7 @@ impl EventTarget {
     pub(crate) fn fire_cancelable_event(
         &self,
         cx: &mut js::context::JSContext,
-        name: Atom,
+        name: LocalName,
     ) -> bool {
         self.fire_event_with_params(
             cx,
@@ -899,7 +899,7 @@ impl EventTarget {
     pub(crate) fn fire_bubbling_cancelable_event(
         &self,
         cx: &mut js::context::JSContext,
-        name: Atom,
+        name: LocalName,
     ) -> bool {
         self.fire_event_with_params(
             cx,
@@ -914,7 +914,7 @@ impl EventTarget {
     pub(crate) fn fire_event_with_params(
         &self,
         cx: &mut js::context::JSContext,
-        name: Atom,
+        name: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         composed: EventComposed,
@@ -952,7 +952,7 @@ impl EventTarget {
             Some(l) => l,
             None => return,
         };
-        let ty = Atom::from(ty);
+        let ty = LocalName::from(ty);
         let mut handlers = self.ensure_handlers();
         let entries = match handlers.entry(ty.clone()) {
             Occupied(entry) => entry.into_mut(),
@@ -998,7 +998,7 @@ impl EventTarget {
         let Some(listener) = listener else {
             return;
         };
-        let ty_atom = Atom::from(ty);
+        let ty_atom = LocalName::from(ty);
         let mut handlers = self.handlers.borrow_mut();
         if let Some(handlers) = handlers.as_mut() &&
             let Some(entries) = handlers.get_mut(&ty_atom)
@@ -1022,7 +1022,7 @@ impl EventTarget {
     /// <https://dom.spec.whatwg.org/#get-the-parent>
     pub(crate) fn get_the_parent(&self, event: &Event) -> Option<DomRoot<EventTarget>> {
         if let Some(document) = self.downcast::<Document>() {
-            if event.type_() == atom!("load") || !document.has_browsing_context() {
+            if event.type_() == local_name!("load") || !document.has_browsing_context() {
                 return None;
             } else {
                 return Some(DomRoot::from_ref(document.window().upcast::<EventTarget>()));

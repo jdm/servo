@@ -8,7 +8,7 @@ use dom_struct::dom_struct;
 use js::context::JSContext;
 use js::rust::HandleObject;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::PageTransitionEventBinding;
@@ -51,7 +51,7 @@ impl PageTransitionEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         window: &Window,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         persisted: bool,
@@ -63,7 +63,7 @@ impl PageTransitionEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         persisted: bool,
@@ -91,7 +91,7 @@ impl PageTransitionEventMethods<crate::DomTypeHolder> for PageTransitionEvent {
             cx,
             window,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             init.parent.bubbles,
             init.parent.cancelable,
             init.persisted,

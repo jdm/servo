@@ -913,9 +913,9 @@ impl HTMLLinkElement {
         // Step 3.1 If response is a network error, fire an event named error at el.
         // Otherwise, fire an event named load at el.
         if response.is_err() {
-            self.upcast::<EventTarget>().fire_event(cx, atom!("error"));
+            self.upcast::<EventTarget>().fire_event(cx, local_name!("error"));
         } else {
-            self.upcast::<EventTarget>().fire_event(cx, atom!("load"));
+            self.upcast::<EventTarget>().fire_event(cx, local_name!("load"));
         }
     }
 
@@ -966,7 +966,7 @@ impl HTMLLinkElement {
             return global
                 .task_manager()
                 .networking_task_source()
-                .queue_simple_event(self.upcast(), atom!("error"));
+                .queue_simple_event(self.upcast(), local_name!("error"));
         }
 
         // Step 4. Let url be the result of encoding-parsing a URL given el's href attribute's value, relative to el's node document.
@@ -1028,8 +1028,8 @@ impl HTMLLinkElement {
                 // Step 1. If result is null, then fire an event named error at el, and return.
                 // Step 2. Fire an event named load at el.
                 let event = match fetch_failed {
-                    true => atom!("error"),
-                    false => atom!("load"),
+                    true => local_name!("error"),
+                    false => local_name!("load"),
                 };
 
                 link.upcast::<EventTarget>().fire_event(cx, event);

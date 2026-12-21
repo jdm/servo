@@ -7,7 +7,7 @@ use js::context::JSContext;
 use js::rust::HandleObject;
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::AnimationEventBinding::{
     AnimationEventInit, AnimationEventMethods,
@@ -24,7 +24,7 @@ use crate::dom::window::Window;
 pub(crate) struct AnimationEvent {
     event: Event,
     #[no_trace]
-    animation_name: Atom,
+    animation_name: LocalName,
     elapsed_time: Finite<f32>,
     pseudo_element: TracedDOMString,
 }
@@ -33,7 +33,7 @@ impl AnimationEvent {
     fn new_inherited(init: &AnimationEventInit) -> AnimationEvent {
         AnimationEvent {
             event: Event::new_inherited(),
-            animation_name: Atom::from(init.animationName.clone()),
+            animation_name: LocalName::from(init.animationName.clone()),
             elapsed_time: init.elapsedTime,
             pseudo_element: init.pseudoElement.clone().traced(),
         }
@@ -42,7 +42,7 @@ impl AnimationEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         window: &Window,
-        type_: Atom,
+        type_: LocalName,
         init: &AnimationEventInit,
     ) -> DomRoot<AnimationEvent> {
         Self::new_with_proto(cx, window, None, type_, init)
@@ -52,7 +52,7 @@ impl AnimationEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         init: &AnimationEventInit,
     ) -> DomRoot<AnimationEvent> {
         let ev = reflect_dom_object_with_proto(
@@ -78,7 +78,7 @@ impl AnimationEventMethods<crate::DomTypeHolder> for AnimationEvent {
         type_: DOMString,
         init: &AnimationEventInit,
     ) -> DomRoot<AnimationEvent> {
-        AnimationEvent::new_with_proto(cx, window, proto, Atom::from(type_), init)
+        AnimationEvent::new_with_proto(cx, window, proto, LocalName::from(type_), init)
     }
 
     /// <https://drafts.csswg.org/css-animations/#interface-animationevent-attributes>

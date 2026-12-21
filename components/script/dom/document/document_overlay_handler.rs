@@ -12,9 +12,9 @@ use js::realm::CurrentRealm;
 use layout_api::RestyleReason;
 use script_bindings::cell::DomRefCell;
 use script_bindings::dom::UnrootedDom;
-use style::Atom;
 use style::dom::OpaqueNode;
 use stylo_dom::ElementState;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::DocumentBinding::DocumentMethods;
 use crate::dom::bindings::codegen::Bindings::WindowBinding::WindowMethods;
@@ -94,7 +94,7 @@ impl DocumentOverlayHandler {
     pub(crate) fn append_to_list_of_pending_fullscreen_events(
         &self,
         no_gc: &NoGC,
-        event_type: Atom,
+        event_type: LocalName,
         element: &Element,
     ) {
         self.list_of_pending_fullscreen_events
@@ -196,7 +196,7 @@ impl DocumentOverlayHandler {
     pub(crate) fn run_the_fullscreen_steps(&self, cx: &mut JSContext) {
         // Step 1. Let pendingEvents be a clone of document’s list of pending fullscreen events.
         // Step 2. Empty document’s list of pending fullscreen events.
-        let pending_events: Vec<(Atom, DomRoot<Element>)> = self
+        let pending_events: Vec<(LocalName, DomRoot<Element>)> = self
             .list_of_pending_fullscreen_events
             .safe_borrow_mut(cx.no_gc())
             .drain(..)
@@ -348,7 +348,7 @@ impl DocumentOverlayHandler {
             doc.overlay_handler()
                 .append_to_list_of_pending_fullscreen_events(
                     cx.no_gc(),
-                    atom!("fullscreenchange"),
+                    local_name!("fullscreenchange"),
                     &fullscreen_element,
                 );
 
@@ -413,7 +413,7 @@ impl DocumentOverlayHandler {
                         .overlay_handler()
                         .append_to_list_of_pending_fullscreen_events(
                             cx.no_gc(),
-                            atom!("fullscreenchange"),
+                            local_name!("fullscreenchange"),
                             &fullscreen_element,
                         );
 
@@ -437,7 +437,7 @@ impl DocumentOverlayHandler {
                         .overlay_handler()
                         .append_to_list_of_pending_fullscreen_events(
                             cx.no_gc(),
-                            atom!("fullscreenchange"),
+                            local_name!("fullscreenchange"),
                             &fullscreen_element,
                         );
 
@@ -906,6 +906,6 @@ impl DocumentOverlayHandler {
 #[cfg_attr(crown, crown::unrooted_must_root_lint::must_root)]
 struct PendingFullscreenEvent {
     #[no_trace]
-    event_type: Atom,
+    event_type: LocalName,
     element: Dom<Element>,
 }

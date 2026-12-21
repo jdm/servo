@@ -905,7 +905,7 @@ impl HTMLIFrameElement {
         // TODO
 
         // Step 6. Fire an event named load at element.
-        self.upcast::<EventTarget>().fire_event(cx, atom!("load"));
+        self.upcast::<EventTarget>().fire_event(cx, local_name!("load"));
 
         let blocker = &self.load_blocker;
         LoadBlocker::terminate(cx, blocker);

@@ -460,7 +460,7 @@ impl RTCPeerConnection {
         let event = RTCPeerConnectionIceEvent::new(
             cx,
             self.global().as_window(),
-            atom!("icecandidate"),
+            local_name!("icecandidate"),
             Some(&candidate),
             None,
             true,
@@ -475,7 +475,7 @@ impl RTCPeerConnection {
         let event = Event::new(
             cx,
             &self.global(),
-            atom!("negotiationneeded"),
+            local_name!("negotiationneeded"),
             EventBubbles::DoesNotBubble,
             EventCancelable::NotCancelable,
         );
@@ -490,7 +490,7 @@ impl RTCPeerConnection {
         let event = RTCTrackEvent::new(
             cx,
             self.global().as_window(),
-            atom!("track"),
+            local_name!("track"),
             false,
             false,
             &track,
@@ -522,7 +522,7 @@ impl RTCPeerConnection {
                 let event = RTCDataChannelEvent::new(
                     cx,
                     self.global().as_window(),
-                    atom!("datachannel"),
+                    local_name!("datachannel"),
                     false,
                     false,
                     &channel,
@@ -590,7 +590,7 @@ impl RTCPeerConnection {
         let event = Event::new(
             cx,
             &self.global(),
-            atom!("icegatheringstatechange"),
+            local_name!("icegatheringstatechange"),
             EventBubbles::DoesNotBubble,
             EventCancelable::NotCancelable,
         );
@@ -601,7 +601,7 @@ impl RTCPeerConnection {
             let event = RTCPeerConnectionIceEvent::new(
                 cx,
                 self.global().as_window(),
-                atom!("icecandidate"),
+                local_name!("icecandidate"),
                 None,
                 None,
                 true,
@@ -632,7 +632,7 @@ impl RTCPeerConnection {
         let event = Event::new(
             cx,
             &self.global(),
-            atom!("iceconnectionstatechange"),
+            local_name!("iceconnectionstatechange"),
             EventBubbles::DoesNotBubble,
             EventCancelable::NotCancelable,
         );
@@ -655,7 +655,7 @@ impl RTCPeerConnection {
         let event = Event::new(
             cx,
             &self.global(),
-            atom!("signalingstatechange"),
+            local_name!("signalingstatechange"),
             EventBubbles::DoesNotBubble,
             EventCancelable::NotCancelable,
         );

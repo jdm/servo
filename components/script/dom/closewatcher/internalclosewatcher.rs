@@ -221,7 +221,7 @@ impl InternalCloseWatcher {
                 let event = Event::new(
                     cx,
                     &self.window.global(),
-                    atom!("cancel"),
+                    local_name!("cancel"),
                     EventBubbles::DoesNotBubble,
                     if can_prevent_close {
                         EventCancelable::Cancelable
@@ -239,7 +239,7 @@ impl InternalCloseWatcher {
                 let event = Event::new(
                     cx,
                     &self.window.global(),
-                    atom!("cancel"),
+                    local_name!("cancel"),
                     EventBubbles::DoesNotBubble,
                     if can_prevent_close {
                         EventCancelable::Cancelable
@@ -264,7 +264,7 @@ impl InternalCloseWatcher {
                 let event = Event::new(
                     cx,
                     &self.window.global(),
-                    atom!("close"),
+                    local_name!("close"),
                     EventBubbles::DoesNotBubble,
                     EventCancelable::NotCancelable,
                 );

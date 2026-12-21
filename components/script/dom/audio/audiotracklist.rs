@@ -95,7 +95,7 @@ impl AudioTrackList {
         let task_source = task_manager.media_element_task_source();
         task_source.queue(task!(media_track_change: move |cx| {
             let this = this.root();
-            this.upcast::<EventTarget>().fire_event(cx, atom!("change"));
+            this.upcast::<EventTarget>().fire_event(cx, local_name!("change"));
         }));
     }
 

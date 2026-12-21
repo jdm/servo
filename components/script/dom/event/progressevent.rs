@@ -7,7 +7,7 @@ use js::context::JSContext;
 use js::rust::HandleObject;
 use script_bindings::num::Finite;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::ProgressEventBinding;
@@ -45,7 +45,7 @@ impl ProgressEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         global: &GlobalScope,
-        type_: Atom,
+        type_: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         length_computable: bool,
@@ -70,7 +70,7 @@ impl ProgressEvent {
         cx: &mut JSContext,
         global: &GlobalScope,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         length_computable: bool,
@@ -110,7 +110,7 @@ impl ProgressEventMethods<crate::DomTypeHolder> for ProgressEvent {
             cx,
             global,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             bubbles,
             cancelable,
             init.lengthComputable,

@@ -17,7 +17,6 @@ use storage_traits::client_storage::{StorageIdentifier, StorageProxyMap, Storage
 use storage_traits::indexeddb::{
     BackendResult, ConnectionMsg, DatabaseInfo, IndexedDBThreadMsg, SyncOperation,
 };
-use stylo_atoms::Atom;
 use uuid::Uuid;
 
 use crate::dom::RootedPromise;
@@ -442,7 +441,7 @@ impl IDBFactory {
         let event = Event::new(
             cx,
             &global,
-            Atom::from("error"),
+            local_name!("error"),
             EventBubbles::Bubbles,
             EventCancelable::Cancelable,
         );

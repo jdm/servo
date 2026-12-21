@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-use style::Atom;
+use web_atoms::LocalName;
 
 use crate::DomTypes;
 use crate::str::DOMString;
@@ -10,7 +10,7 @@ use crate::str::DOMString;
 /// Trait for subcrates to use DOM events.
 pub trait DomEventTrait<D: DomTypes> {
     fn new_inherited() -> Self;
-    fn init_event(&self, type_: Atom, bubbles: bool, cancelable: bool);
+    fn init_event(&self, type_: LocalName, bubbles: bool, cancelable: bool);
     #[expect(non_snake_case)]
     fn IsTrusted(&self) -> bool;
     fn fire(&self, cx: &mut js::context::JSContext, target: &D::EventTarget);

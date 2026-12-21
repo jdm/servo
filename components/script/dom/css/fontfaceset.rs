@@ -23,7 +23,7 @@ use style::stylesheets::{CssRuleType, UrlExtraData};
 use style::values::computed::font::{FontFamilyList, SingleFontFamily};
 use style::values::specified::font as specified_font;
 use style_traits::ParsingMode;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::css::css::{parser_context_for_document, parser_context_for_worker};
 use crate::dom::bindings::codegen::Bindings::FontFaceSetBinding::{
@@ -226,12 +226,12 @@ impl FontFaceSet {
                     .collect();
 
                 // Step 5.4. Fire a font load event named loadingdone at font face set with loaded fonts.
-                this.fire_font_load_event(cx, Atom::from("loadingdone"), &loaded_fonts);
+                this.fire_font_load_event(cx, LocalName::from("loadingdone"), &loaded_fonts);
 
                 // Step 5.5. If font face set’s failed fonts is non-empty, fire a font load event
                 // named loadingerror at font face set with failed fonts.
                 if !failed_fonts.is_empty() {
-                    this.fire_font_load_event(cx, Atom::from("loadingerror"), &failed_fonts);
+                    this.fire_font_load_event(cx, LocalName::from("loadingerror"), &failed_fonts);
                 }
             }));
 
@@ -281,7 +281,7 @@ impl FontFaceSet {
             .font_loading_task_source()
             .queue(task!(fire_font_set_loading_event: move |cx| {
                 let this = trusted_this.root();
-                this.fire_font_load_event(cx, Atom::from("loading"), &[]);
+                this.fire_font_load_event(cx, LocalName::from("loading"), &[]);
             }));
     }
 
@@ -289,7 +289,7 @@ impl FontFaceSet {
     fn fire_font_load_event(
         &self,
         cx: &mut JSContext,
-        event_name: Atom,
+        event_name: LocalName,
         font_faces: &[DomRoot<FontFace>],
     ) {
         // The fontfaces attribute is initialized to the given list of FontFace objects,

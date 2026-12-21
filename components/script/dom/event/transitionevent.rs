@@ -7,7 +7,7 @@ use js::context::JSContext;
 use js::rust::HandleObject;
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::TransitionEventBinding::{
@@ -25,7 +25,7 @@ use crate::dom::window::Window;
 pub(crate) struct TransitionEvent {
     event: Event,
     #[no_trace]
-    property_name: Atom,
+    property_name: LocalName,
     elapsed_time: Finite<f32>,
     pseudo_element: TracedDOMString,
 }
@@ -34,7 +34,7 @@ impl TransitionEvent {
     fn new_inherited(init: &TransitionEventInit) -> TransitionEvent {
         TransitionEvent {
             event: Event::new_inherited(),
-            property_name: Atom::from(init.propertyName.clone()),
+            property_name: LocalName::from(init.propertyName.clone()),
             elapsed_time: init.elapsedTime,
             pseudo_element: init.pseudoElement.clone().traced(),
         }
@@ -43,7 +43,7 @@ impl TransitionEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         window: &Window,
-        type_: Atom,
+        type_: LocalName,
         init: &TransitionEventInit,
     ) -> DomRoot<TransitionEvent> {
         Self::new_with_proto(cx, window, None, type_, init)
@@ -53,7 +53,7 @@ impl TransitionEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         init: &TransitionEventInit,
     ) -> DomRoot<TransitionEvent> {
         let ev = reflect_dom_object_with_proto(
@@ -83,7 +83,7 @@ impl TransitionEventMethods<crate::DomTypeHolder> for TransitionEvent {
             cx,
             window,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             init,
         ))
     }

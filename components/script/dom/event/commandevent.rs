@@ -9,7 +9,7 @@ use script_bindings::codegen::GenericBindings::NodeBinding::NodeMethods;
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::inheritance::Castable;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::CommandEventBinding;
 use crate::dom::bindings::codegen::Bindings::CommandEventBinding::CommandEventMethods;
@@ -46,7 +46,7 @@ impl CommandEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         source: Option<&Element>,
@@ -64,7 +64,7 @@ impl CommandEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         window: &Window,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         source: Option<&Element>,
@@ -91,7 +91,7 @@ impl CommandEventMethods<crate::DomTypeHolder> for CommandEvent {
             cx,
             window,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             bubbles,
             cancelable,
             init.source.as_deref(),

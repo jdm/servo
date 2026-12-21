@@ -11,7 +11,7 @@ use script_bindings::codegen::GenericBindings::NodeBinding::NodeMethods;
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::inheritance::Castable;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::ToggleEventBinding;
@@ -51,7 +51,7 @@ pub(crate) struct ToggleTaskId(u64);
 
 impl ToggleTaskId {
     pub(crate) fn next() -> Self {
-        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        static NEXT_ID: AtomicU64 = LocalNameicU64::new(0);
         Self(NEXT_ID.fetch_add(1, Ordering::Relaxed))
     }
 }
@@ -85,7 +85,7 @@ impl ToggleEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         window: &Window,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         old_state: DOMString,
@@ -102,7 +102,7 @@ impl ToggleEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
         old_state: DOMString,
@@ -135,7 +135,7 @@ impl ToggleEventMethods<crate::DomTypeHolder> for ToggleEvent {
             cx,
             window,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             bubbles,
             cancelable,
             init.oldState.clone(),

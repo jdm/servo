@@ -21,7 +21,7 @@ use script_bindings::reflector::{Reflector, reflect_dom_object_with_proto};
 use script_bindings::traits::DomEventTrait;
 use servo_base::cross_process_instant::CrossProcessInstant;
 use smallvec::SmallVec;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::callback::ExceptionHandling;
 use crate::dom::bindings::codegen::Bindings::EventBinding;
@@ -70,7 +70,7 @@ pub(crate) struct Event {
 
     /// <https://dom.spec.whatwg.org/#dom-event-type>
     #[no_trace]
-    type_: DomRefCell<Atom>,
+    type_: DomRefCell<LocalName>,
 
     /// <https://dom.spec.whatwg.org/#dom-event-eventphase>
     phase: Cell<EventPhase>,
@@ -128,7 +128,7 @@ impl Event {
             reflector_: Reflector::new(),
             current_target: Default::default(),
             target: Default::default(),
-            type_: DomRefCell::new(atom!("")),
+            type_: DomRefCell::new(local_name!("")),
             phase: Cell::new(EventPhase::None),
             flags: Cell::new(EventFlags::empty()),
             cancelable: Cell::new(false),
@@ -155,7 +155,7 @@ impl Event {
     pub(crate) fn new(
         cx: &mut JSContext,
         global: &GlobalScope,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
     ) -> DomRoot<Event> {
@@ -166,7 +166,7 @@ impl Event {
         cx: &mut JSContext,
         global: &GlobalScope,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
     ) -> DomRoot<Event> {
@@ -179,7 +179,7 @@ impl Event {
 
     /// <https://dom.spec.whatwg.org/#dom-event-initevent>
     /// and <https://dom.spec.whatwg.org/#concept-event-initialize>
-    pub(crate) fn init_event(&self, type_: Atom, bubbles: bool, cancelable: bool) {
+    pub(crate) fn init_event(&self, type_: LocalName, bubbles: bool, cancelable: bool) {
         // https://dom.spec.whatwg.org/#dom-event-initevent
         if self.has_flag(EventFlags::Dispatch) {
             return;
@@ -391,7 +391,7 @@ impl Event {
 
             // Step 6.4. Let isActivationEvent be true, if event is a MouseEvent object and event’s
             // type attribute is "click"; otherwise false.
-            let is_activation_event = self.is::<MouseEvent>() && self.type_() == atom!("click");
+            let is_activation_event = self.is::<MouseEvent>() && self.type_() == local_name!("click");
 
             // Step 6.5. If isActivationEvent is true and target has activation behavior,
             // then set activationTarget to target.
@@ -757,7 +757,7 @@ impl Event {
     }
 
     #[inline]
-    pub(crate) fn type_(&self) -> Atom {
+    pub(crate) fn type_(&self) -> LocalName {
         self.type_.borrow().clone()
     }
 
@@ -903,7 +903,7 @@ impl EventMethods<crate::DomTypeHolder> for Event {
         let event = Event::inner_creation_steps(cx, global, proto, init);
 
         // Step 2. Initialize event’s type attribute to type.
-        *event.type_.borrow_mut() = Atom::from(type_);
+        *event.type_.borrow_mut() = LocalName::from(type_);
 
         // Step 3. Return event.
         Ok(event)
@@ -1137,7 +1137,7 @@ impl EventMethods<crate::DomTypeHolder> for Event {
 
     /// <https://dom.spec.whatwg.org/#dom-event-initevent>
     fn InitEvent(&self, type_: DOMString, bubbles: bool, cancelable: bool) {
-        self.init_event(Atom::from(type_), bubbles, cancelable)
+        self.init_event(LocalName::from(type_), bubbles, cancelable)
     }
 
     /// <https://dom.spec.whatwg.org/#dom-event-istrusted>
@@ -1273,7 +1273,7 @@ impl From<EventFlags> for InputEventResult {
 /// <https://dom.spec.whatwg.org/#concept-event-fire>
 pub(crate) struct EventTask {
     pub(crate) target: Trusted<EventTarget>,
-    pub(crate) name: Atom,
+    pub(crate) name: LocalName,
     pub(crate) bubbles: EventBubbles,
     pub(crate) cancelable: EventCancelable,
 }
@@ -1296,7 +1296,7 @@ impl TaskOnce for EventTask {
 /// <https://html.spec.whatwg.org/multipage/#fire-a-simple-event>
 pub(crate) struct SimpleEventTask {
     pub(crate) target: Trusted<EventTarget>,
-    pub(crate) name: Atom,
+    pub(crate) name: LocalName,
 }
 
 impl TaskOnce for SimpleEventTask {
@@ -1364,11 +1364,11 @@ fn invoke(
         // in the following table, set event’s type attribute value to the string in the second column on
         // the same row as the matching string, and return otherwise.
         let legacy_type = match event.type_() {
-            atom!("animationend") => atom!("webkitAnimationEnd"),
-            atom!("animationiteration") => atom!("webkitAnimationIteration"),
-            atom!("animationstart") => atom!("webkitAnimationStart"),
-            atom!("transitionend") => atom!("webkitTransitionEnd"),
-            atom!("transitionrun") => atom!("webkitTransitionRun"),
+            local_name!("animationend") => local_name!("webkitAnimationEnd"),
+            local_name!("animationiteration") => local_name!("webkitAnimationIteration"),
+            local_name!("animationstart") => local_name!("webkitAnimationStart"),
+            local_name!("transitionend") => local_name!("webkitTransitionEnd"),
+            local_name!("transitionrun") => local_name!("webkitTransitionRun"),
             _ => return,
         };
         *event.type_.borrow_mut() = legacy_type;
@@ -1501,7 +1501,7 @@ impl DomEventTrait<crate::DomTypeHolder> for Event {
         Event::new_inherited()
     }
 
-    fn init_event(&self, type_: style::Atom, bubbles: bool, cancelable: bool) {
+    fn init_event(&self, type_: LocalName, bubbles: bool, cancelable: bool) {
         Event::init_event(self, type_, bubbles, cancelable);
     }
 

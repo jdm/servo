@@ -18,7 +18,6 @@ path = "lib.rs"
 workspace = true
 
 [dependencies]
-stylo_atoms = { workspace = true }
 arrayvec = { workspace = true }
 euclid = { workspace = true }
 servo-constellation-traits = { workspace = true }
@@ -39,3 +38,4 @@ servo-url = { workspace = true }
 servo-base = { workspace = true }
 trait-set = { workspace = true }
 webgpu_traits = { workspace = true }
+web_atoms = { workspace = true }

@@ -657,14 +657,14 @@ impl AnimationManager {
             };
 
             let event_atom = match event.event_type {
-                TransitionOrAnimationEventType::AnimationEnd => atom!("animationend"),
-                TransitionOrAnimationEventType::AnimationStart => atom!("animationstart"),
-                TransitionOrAnimationEventType::AnimationCancel => atom!("animationcancel"),
-                TransitionOrAnimationEventType::AnimationIteration => atom!("animationiteration"),
-                TransitionOrAnimationEventType::TransitionCancel => atom!("transitioncancel"),
-                TransitionOrAnimationEventType::TransitionEnd => atom!("transitionend"),
-                TransitionOrAnimationEventType::TransitionRun => atom!("transitionrun"),
-                TransitionOrAnimationEventType::TransitionStart => atom!("transitionstart"),
+                TransitionOrAnimationEventType::AnimationEnd => local_name!("animationend"),
+                TransitionOrAnimationEventType::AnimationStart => local_name!("animationstart"),
+                TransitionOrAnimationEventType::AnimationCancel => local_name!("animationcancel"),
+                TransitionOrAnimationEventType::AnimationIteration => local_name!("animationiteration"),
+                TransitionOrAnimationEventType::TransitionCancel => local_name!("transitioncancel"),
+                TransitionOrAnimationEventType::TransitionEnd => local_name!("transitionend"),
+                TransitionOrAnimationEventType::TransitionRun => local_name!("transitionrun"),
+                TransitionOrAnimationEventType::TransitionStart => local_name!("transitionstart"),
             };
             let parent = EventInit {
                 bubbles: true,

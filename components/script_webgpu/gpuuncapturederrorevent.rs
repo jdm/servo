@@ -12,7 +12,7 @@ use script_bindings::codegen::GenericBindings::WebGPUBinding::{
 };
 use script_bindings::reflector::reflect_dom_object_with_proto_and_wrap;
 use script_bindings::traits::DomEventTrait;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::JSTraceable;
 use crate::dom::bindings::root::{Dom, DomRoot};
@@ -41,7 +41,7 @@ where
     pub(crate) fn new(
         cx: &mut JSContext,
         global: &D::GlobalScope,
-        event_type: Atom,
+        event_type: LocalName,
         init: &GPUUncapturedErrorEventInit<D>,
     ) -> DomRoot<Self> {
         Self::new_with_proto(cx, global, None, event_type, init)
@@ -51,7 +51,7 @@ where
         cx: &mut JSContext,
         global: &D::GlobalScope,
         proto: Option<HandleObject>,
-        event_type: Atom,
+        event_type: LocalName,
         init: &GPUUncapturedErrorEventInit<D>,
     ) -> DomRoot<Self> {
         let event = reflect_dom_object_with_proto_and_wrap::<D, _, _>(

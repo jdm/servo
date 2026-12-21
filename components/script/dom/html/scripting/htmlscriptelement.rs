@@ -1024,7 +1024,7 @@ impl HTMLScriptElement {
         let script = match result {
             // Step 4. If el's result is null, then fire an event named error at el, and return.
             Err(_) => {
-                self.upcast::<EventTarget>().fire_event(cx, atom!("error"));
+                self.upcast::<EventTarget>().fire_event(cx, local_name!("error"));
                 return;
             },
 
@@ -1091,7 +1091,7 @@ impl HTMLScriptElement {
 
         // Step 8. If el's from an external file is true, then fire an event named load at el.
         if self.from_an_external_file.get() {
-            self.upcast::<EventTarget>().fire_event(cx, atom!("load"));
+            self.upcast::<EventTarget>().fire_event(cx, local_name!("load"));
         }
     }
 

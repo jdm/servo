@@ -259,7 +259,7 @@ impl BluetoothDevice {
 
         // Step 8.
         self.upcast::<EventTarget>()
-            .fire_bubbling_event(cx, atom!("gattserverdisconnected"));
+            .fire_bubbling_event(cx, local_name!("gattserverdisconnected"));
     }
 
     /// <https://webbluetoothcg.github.io/web-bluetooth/#garbage-collect-the-connection>

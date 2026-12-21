@@ -339,7 +339,7 @@ impl AsyncBluetoothListener for BluetoothRemoteGATTCharacteristic {
 
                 // Step 5.5.3.
                 self.upcast::<EventTarget>()
-                    .fire_bubbling_event(cx, atom!("characteristicvaluechanged"));
+                    .fire_bubbling_event(cx, local_name!("characteristicvaluechanged"));
 
                 // Step 5.5.4.
                 promise.resolve_native(cx, &value);

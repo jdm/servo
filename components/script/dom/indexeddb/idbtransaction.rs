@@ -19,7 +19,7 @@ use storage_traits::indexeddb::{
     BackendError, IndexedDBIndex, IndexedDBThreadMsg, IndexedDBTxnMode, KeyPath, SyncOperation,
     TxnCompleteMsg,
 };
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::DOMStringListBinding::DOMStringListMethods;
 use crate::dom::bindings::codegen::Bindings::IDBDatabaseBinding::{
@@ -588,7 +588,7 @@ impl IDBTransaction {
                 let event = Event::new(
                     cx,
                     &global,
-                    Atom::from("abort"),
+                    LocalName::from("abort"),
                     EventBubbles::DoesNotBubble,
                     EventCancelable::NotCancelable,
                 );
@@ -653,7 +653,7 @@ impl IDBTransaction {
                 let event = Event::new(
                     cx,
                     &global,
-                    Atom::from("complete"),
+                    LocalName::from("complete"),
                     EventBubbles::DoesNotBubble,
                     EventCancelable::NotCancelable,
                 );

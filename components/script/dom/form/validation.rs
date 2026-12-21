@@ -143,7 +143,7 @@ pub(crate) trait Validatable {
         if self.is_instance_validatable(cx.no_gc()) && !self.satisfies_constraints() {
             self.as_element()
                 .upcast::<EventTarget>()
-                .fire_cancelable_event(cx, atom!("invalid"));
+                .fire_cancelable_event(cx, local_name!("invalid"));
             false
         } else {
             true
@@ -166,7 +166,7 @@ pub(crate) trait Validatable {
         let report = self
             .as_element()
             .upcast::<EventTarget>()
-            .fire_cancelable_event(cx, atom!("invalid"));
+            .fire_cancelable_event(cx, local_name!("invalid"));
 
         // Step 1.2. If `report` is true, for the element,
         // report the problem, run focusing steps, scroll into view.

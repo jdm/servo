@@ -13,8 +13,8 @@ use servo_base::generic_channel::GenericSend;
 use servo_url::origin::ImmutableOrigin;
 use storage_traits::client_storage::StorageProxyMap;
 use storage_traits::indexeddb::{BackendResult, IndexedDBThreadMsg, SyncOperation};
-use stylo_atoms::Atom;
 use uuid::Uuid;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::IDBDatabaseBinding::IDBTransactionDurability;
 use crate::dom::bindings::codegen::Bindings::IDBOpenDBRequestBinding::IDBOpenDBRequestMethods;
@@ -73,7 +73,7 @@ impl OpenRequestListener {
                     cx,
                     &global,
                     open_request.upcast(),
-                    Atom::from("success"),
+                    LocalName::from("success"),
                     version,
                     None,
                 );
@@ -90,7 +90,7 @@ impl OpenRequestListener {
                 let event = Event::new(
                     cx,
                     &global,
-                    Atom::from("error"),
+                    LocalName::from("error"),
                     EventBubbles::Bubbles,
                     EventCancelable::Cancelable,
                 );
@@ -205,7 +205,7 @@ impl IDBOpenDBRequest {
             cx,
             &global,
             self.upcast(),
-            Atom::from("upgradeneeded"),
+            LocalName::from("upgradeneeded"),
             old_version,
             Some(version),
         );
@@ -307,7 +307,7 @@ impl IDBOpenDBRequest {
         let event = Event::new(
             cx,
             &global,
-            Atom::from("success"),
+            LocalName::from("success"),
             EventBubbles::DoesNotBubble,
             EventCancelable::NotCancelable,
         );
@@ -321,7 +321,7 @@ impl IDBOpenDBRequest {
             cx,
             &global,
             self.upcast(),
-            Atom::from("blocked"),
+            LocalName::from("blocked"),
             old_version,
             new_version,
         );

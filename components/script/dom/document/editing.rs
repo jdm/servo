@@ -452,7 +452,7 @@ impl Document {
         mouse_event: &MouseEvent,
         hit_test_result: &HitTestResult,
     ) {
-        assert_eq!(mouse_event.upcast::<Event>().type_(), atom!("mousedown"));
+        assert_eq!(mouse_event.upcast::<Event>().type_(), local_name!("mousedown"));
 
         let Some(selection) = self.GetSelection(cx) else {
             return;

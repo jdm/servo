@@ -7,7 +7,7 @@ use std::fmt;
 use malloc_size_of_derive::MallocSizeOf;
 use servo_base::id::PipelineId;
 use strum::VariantArray;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::refcounted::Trusted;
 use crate::dom::event::{EventBubbles, EventCancelable, EventTask, SimpleEventTask};
@@ -127,7 +127,7 @@ impl TaskSource<'_> {
             .expect("Tried to send a task on a task queue after shutdown.");
     }
 
-    pub(crate) fn queue_simple_event(&self, target: &EventTarget, name: Atom) {
+    pub(crate) fn queue_simple_event(&self, target: &EventTarget, name: LocalName) {
         let target = Trusted::new(target);
         self.queue(SimpleEventTask { target, name });
     }
@@ -135,7 +135,7 @@ impl TaskSource<'_> {
     pub(crate) fn queue_event(
         &self,
         target: &EventTarget,
-        name: Atom,
+        name: LocalName,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
     ) {

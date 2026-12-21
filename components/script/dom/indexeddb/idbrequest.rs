@@ -20,7 +20,7 @@ use storage_traits::indexeddb::{
     AsyncOperation, AsyncReadOnlyOperation, BackendError, BackendResult, IndexedDBKeyType,
     IndexedDBRecord, IndexedDBThreadMsg, IndexedDBTxnMode, PutItemResult, SyncOperation,
 };
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::IDBRequestBinding::{
     IDBRequestMethods, IDBRequestReadyState,
@@ -271,7 +271,7 @@ impl RequestListener {
             let event = Event::new(
                 cx,
                 &global,
-                Atom::from("success"),
+                LocalName::from("success"),
                 EventBubbles::DoesNotBubble,
                 EventCancelable::NotCancelable,
             );
@@ -344,7 +344,7 @@ impl RequestListener {
         let event = Event::new(
             cx,
             global,
-            Atom::from("error"),
+            LocalName::from("error"),
             EventBubbles::Bubbles,
             EventCancelable::Cancelable,
         );

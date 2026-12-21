@@ -12,7 +12,7 @@ use keyboard_types::{Code, Key, Modifiers, NamedKey};
 use script_bindings::cell::DomRefCell;
 use script_bindings::domstring::TracedDOMString;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use style::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::KeyboardEventBinding;
 use crate::dom::bindings::codegen::Bindings::KeyboardEventBinding::KeyboardEventMethods;
@@ -75,7 +75,7 @@ impl KeyboardEvent {
     pub(crate) fn new_with_platform_keyboard_event(
         cx: &mut JSContext,
         window: &Window,
-        event_type: Atom,
+        event_type: LocalName,
         keyboard_event: &keyboard_types::KeyboardEvent,
     ) -> DomRoot<KeyboardEvent> {
         let keycode = legacy_keycode_for_keyboard_event(keyboard_event);
@@ -105,7 +105,7 @@ impl KeyboardEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        event_type: Atom,
+        event_type: LocalName,
         can_bubble: bool,
         cancelable: bool,
         view: Option<&Window>,
@@ -153,7 +153,7 @@ impl KeyboardEvent {
     #[expect(clippy::too_many_arguments)]
     pub(crate) fn init_event(
         &self,
-        event_type: Atom,
+        event_type: LocalName,
         can_bubble_arg: bool,
         cancelable_arg: bool,
         view_arg: Option<&Window>,

@@ -9,7 +9,7 @@ use dom_struct::dom_struct;
 use js::context::JSContext;
 use js::rust::HandleObject;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::UIEventBinding;
@@ -64,7 +64,7 @@ impl UIEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         window: &Window,
-        event_type: Atom,
+        event_type: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         view: Option<&Window>,
@@ -81,7 +81,7 @@ impl UIEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        event_type: Atom,
+        event_type: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         view: Option<&Window>,
@@ -103,7 +103,7 @@ impl UIEvent {
     /// <https://w3c.github.io/uievents/#initialize-a-uievent>
     pub(crate) fn initialize_ui_event(
         &self,
-        event_type: Atom,
+        event_type: LocalName,
         target_: Option<&EventTarget>,
         bubbles: EventBubbles,
         cancelable: EventCancelable,
@@ -131,7 +131,7 @@ impl UIEvent {
     /// <https://w3c.github.io/uievents/#widl-UIEvent-initUIEvent>
     pub(crate) fn init_event(
         &self,
-        event_type: Atom,
+        event_type: LocalName,
         can_bubble: bool,
         cancelable: bool,
         view: Option<&Window>,

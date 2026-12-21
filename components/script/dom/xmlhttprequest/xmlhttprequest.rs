@@ -45,7 +45,7 @@ use script_bindings::trace::RootedTraceableBox;
 use script_traits::DocumentActivity;
 use servo_constellation_traits::BlobImpl;
 use servo_url::ServoUrl;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 use url::Position;
 
 use crate::dom::bindings::buffer_source::{HeapBufferSource, get_buffer_source_copy};
@@ -1277,15 +1277,15 @@ impl XMLHttpRequest {
                 if !upload_complete.get() {
                     upload_complete.set(true);
                     if self.upload_listener.get() {
-                        self.dispatch_upload_progress_event(cx, Atom::from(errormsg), Err(()));
+                        self.dispatch_upload_progress_event(cx, LocalName::from(errormsg), Err(()));
                         return_if_fetch_was_terminated!();
-                        self.dispatch_upload_progress_event(cx, atom!("loadend"), Err(()));
+                        self.dispatch_upload_progress_event(cx, local_name!("loadend"), Err(()));
                         return_if_fetch_was_terminated!();
                     }
                 }
-                self.dispatch_response_progress_event(cx, Atom::from(errormsg));
+                self.dispatch_response_progress_event(cx, LocalName::from(errormsg));
                 return_if_fetch_was_terminated!();
-                self.dispatch_response_progress_event(cx, atom!("loadend"));
+                self.dispatch_response_progress_event(cx, local_name!("loadend"));
             },
         }
     }
@@ -1301,7 +1301,7 @@ impl XMLHttpRequest {
         &self,
         cx: &mut JSContext,
         upload: bool,
-        type_: Atom,
+        type_: LocalName,
         loaded: u64,
         total: Option<u64>,
     ) {
@@ -1335,7 +1335,7 @@ impl XMLHttpRequest {
     fn dispatch_upload_progress_event(
         &self,
         cx: &mut JSContext,
-        type_: Atom,
+        type_: LocalName,
         partial_load: Result<Option<u64>, ()>,
     ) {
         // If partial_load is Ok(None), loading has completed and we can just use the value from the request body
@@ -1352,7 +1352,7 @@ impl XMLHttpRequest {
         self.dispatch_progress_event(cx, true, type_, loaded, total);
     }
 
-    fn dispatch_response_progress_event(&self, cx: &mut JSContext, type_: Atom) {
+    fn dispatch_response_progress_event(&self, cx: &mut JSContext, type_: LocalName) {
         let len = self.response.borrow().len() as u64;
         let total = self
             .response_headers

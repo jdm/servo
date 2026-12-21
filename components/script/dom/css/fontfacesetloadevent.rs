@@ -6,7 +6,7 @@ use dom_struct::dom_struct;
 use js::context::JSContext;
 use js::rust::{HandleObject, MutableHandleValue};
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::FontFaceSetBinding::{
@@ -49,7 +49,7 @@ impl FontFaceSetLoadEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         global: &GlobalScope,
-        type_: Atom,
+        type_: LocalName,
         fontfaces: &[DomRoot<FontFace>],
     ) -> DomRoot<FontFaceSetLoadEvent> {
         // Font load events don't bubble and can't be cancelled.
@@ -60,7 +60,7 @@ impl FontFaceSetLoadEvent {
         cx: &mut JSContext,
         global: &GlobalScope,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         fontfaces: &[DomRoot<FontFace>],
@@ -96,7 +96,7 @@ impl FontFaceSetLoadEventMethods<crate::DomTypeHolder> for FontFaceSetLoadEvent 
             cx,
             global,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             init.parent.bubbles,
             init.parent.cancelable,
             &fontfaces,

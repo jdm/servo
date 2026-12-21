@@ -1010,7 +1010,7 @@ impl HTMLInputElement {
                     // Step 2. If target is an element, fire an event named selectionchange, which bubbles and not cancelable, at target.
                     this.upcast::<EventTarget>().fire_event_with_params(
                         cx,
-                        atom!("selectionchange"),
+                        local_name!("selectionchange"),
                         EventBubbles::Bubbles,
                         EventCancelable::NotCancelable,
                         EventComposed::Composed,
@@ -1318,7 +1318,7 @@ impl TextControlElement for HTMLInputElement {
                 self.maybe_update_shared_selection();
             },
             KeyReaction::DispatchCompositionEnd(text) => {
-                self.queue_composition_event(atom!("compositionend"), text);
+                self.queue_composition_event(local_name!("compositionend"), text);
                 self.maybe_update_shared_selection();
             },
             KeyReaction::RedrawSelection => {
@@ -2354,7 +2354,7 @@ impl HTMLInputElement {
                     // but we can get here from synthetic keydown events
                     button
                         .upcast::<Node>()
-                        .fire_synthetic_pointer_event_not_trusted(cx, atom!("click"));
+                        .fire_synthetic_pointer_event_not_trusted(cx, local_name!("click"));
                 }
             },
             None => {
@@ -2443,7 +2443,7 @@ impl HTMLInputElement {
         if events.contains(ValueChangeEvents::Input) {
             target.fire_event_with_params(
                 cx,
-                atom!("input"),
+                local_name!("input"),
                 EventBubbles::Bubbles,
                 EventCancelable::NotCancelable,
                 EventComposed::Composed,
@@ -2453,7 +2453,7 @@ impl HTMLInputElement {
         // Fire an event named change at the element with the bubbles attribute initialized
         // to true.
         if events.contains(ValueChangeEvents::Change) {
-            target.fire_bubbling_event(cx, atom!("change"));
+            target.fire_bubbling_event(cx, local_name!("change"));
         }
     }
 

@@ -54,6 +54,7 @@ use style::selector_parser::PseudoElement;
 use style::values::computed::{Inert, Interactivity};
 use style_traits::CSSPixel;
 use uuid::Uuid;
+use web_atoms::LocalName;
 use xml5ever::{local_name, serialize as xml_serialize};
 
 use crate::dom::ChildrenMutation;
@@ -634,7 +635,7 @@ impl Node {
     pub(crate) fn fire_synthetic_pointer_event_not_trusted(
         &self,
         cx: &mut JSContext,
-        event_type: Atom,
+        event_type: LocalName,
     ) {
         // Spec says the choice of which global to create the pointer event
         // on is not well-defined,
@@ -4764,7 +4765,7 @@ impl VirtualMethods for Node {
             return;
         }
 
-        if event.type_() == atom!("keydown") &&
+        if event.type_() == local_name!("keydown") &&
             let Some(event) = event.downcast::<KeyboardEvent>()
         {
             self.owner_document()

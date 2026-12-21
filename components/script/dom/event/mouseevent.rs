@@ -16,8 +16,8 @@ use script_bindings::codegen::GenericBindings::WindowBinding::WindowMethods;
 use script_bindings::match_domstring_ascii;
 use script_bindings::reflector::reflect_dom_object_with_proto;
 use script_traits::{ConstellationInputEvent, MouseButtons};
-use style::Atom;
 use style_traits::CSSPixel;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::Event_Binding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::MouseEventBinding;
@@ -115,7 +115,7 @@ impl MouseEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         window: &Window,
-        event_type: Atom,
+        event_type: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         view: Option<&Window>,
@@ -154,7 +154,7 @@ impl MouseEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        event_type: Atom,
+        event_type: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         view: Option<&Window>,
@@ -191,7 +191,7 @@ impl MouseEvent {
     #[expect(clippy::too_many_arguments)]
     pub(crate) fn initialize_mouse_event(
         &self,
-        event_type: Atom,
+        event_type: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         view: Option<&Window>,
@@ -250,7 +250,7 @@ impl MouseEvent {
         let mouse_event = Self::new(
             cx,
             window,
-            Atom::from(event_name.as_str()),
+            LocalName::from(event_name.as_str()),
             bubbles,
             cancelable,
             Some(window),
@@ -280,7 +280,7 @@ impl MouseEvent {
     #[expect(clippy::too_many_arguments)]
     pub(crate) fn for_platform_button_event(
         cx: &mut JSContext,
-        event_type: Atom,
+        event_type: LocalName,
         event: embedder_traits::MouseButtonEvent,
         pressed_mouse_buttons: MouseButtons,
         window: &Window,
@@ -323,7 +323,7 @@ impl MouseEvent {
     pub(crate) fn to_pointer_event(
         &self,
         cx: &mut JSContext,
-        event_type: Atom,
+        event_type: LocalName,
     ) -> DomRoot<crate::dom::pointerevent::PointerEvent> {
         // TODO: This function should almost certainly accept an enumn for the event type.
         let is_pointer_down = &*event_type == "pointerdown";

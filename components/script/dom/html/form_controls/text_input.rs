@@ -780,7 +780,7 @@ impl<T: ClipboardProvider> TextInput<T> {
         mouse_event: &MouseEvent,
         hit_test_result: &HitTestResult,
     ) -> bool {
-        assert_eq!(mouse_event.upcast::<Event>().type_(), atom!("mousedown"));
+        assert_eq!(mouse_event.upcast::<Event>().type_(), local_name!("mousedown"));
 
         let selection_changed = match MouseButtonSelectionAction::from_mouse_event(mouse_event) {
             Some(MouseButtonSelectionAction::SelectRange(granularity)) => {

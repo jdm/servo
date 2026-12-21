@@ -8,7 +8,7 @@ use js::jsapi::Heap;
 use js::jsval::JSVal;
 use js::rust::{HandleObject, MutableHandleValue};
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::CookieChangeEventBinding::{
     CookieChangeEventInit, CookieChangeEventMethods,
@@ -41,7 +41,7 @@ impl CookieChangeEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         bubbles: bool,
         cancelable: bool,
         changed: &[CookieListItem],
@@ -82,7 +82,7 @@ impl CookieChangeEventMethods<crate::DomTypeHolder> for CookieChangeEvent {
             cx,
             window,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             init.parent.bubbles,
             init.parent.cancelable,
             init.changed.as_deref().unwrap_or_default(),

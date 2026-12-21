@@ -37,7 +37,6 @@ use servo_media::player::video::{VideoFrame, VideoFrameRenderer};
 use servo_media::player::{PlaybackState, Player, PlayerError, PlayerEvent, SeekLock, StreamType};
 use servo_media::{ClientContextId, ServoMedia, SupportsMediaType};
 use servo_url::ServoUrl;
-use stylo_atoms::Atom;
 use uuid::Uuid;
 
 use crate::dom::audio::audiotrack::AudioTrack;
@@ -672,7 +671,7 @@ impl HTMLMediaElement {
         if playback_was_moved_monotonic_increase &&
             Instant::now() > self.next_timeupdate_event.get()
         {
-            self.queue_media_element_task_to_fire_event(atom!("timeupdate"));
+            self.queue_media_element_task_to_fire_event(local_name!("timeupdate"));
             self.next_timeupdate_event
                 .set(Instant::now() + Duration::from_millis(250));
         }
@@ -710,12 +709,12 @@ impl HTMLMediaElement {
         // list before the tasks are queued. Let affected tracks be a list of text tracks, initially
         // empty. When the steps below say to prepare an event named event for a text track cue
         // target with a time time, the user agent must run these steps:
-        let mut events: Vec<(f64, (Atom, DomRoot<TextTrackCue>))> = vec![];
+        let mut events: Vec<(f64, (LocalName, DomRoot<TextTrackCue>))> = vec![];
         let no_gc = cx.no_gc();
         let mut affected_tracks = vec![];
         // https://html.spec.whatwg.org/multipage/#prepare-an-event
         let mut prepare_an_event =
-            |time: f64, event: Atom, text_track_cue: DomRoot<TextTrackCue>| {
+            |time: f64, event: LocalName, text_track_cue: DomRoot<TextTrackCue>| {
                 // Step 1. Let track be the text track with which the text track cue target is associated.
                 let track = text_track_cue
                     .get_text_track()
@@ -736,7 +735,7 @@ impl HTMLMediaElement {
         for text_track_cue in &missed_cues {
             prepare_an_event(
                 text_track_cue.start_time(),
-                atom!("enter"),
+                local_name!("enter"),
                 text_track_cue.clone(),
             );
         }
@@ -748,7 +747,7 @@ impl HTMLMediaElement {
             if text_track_cue.is_active() || missed_cues.iter().any(|cue| cue == text_track_cue) {
                 prepare_an_event(
                     text_track_cue.start_time().max(text_track_cue.end_time()),
-                    atom!("exit"),
+                    local_name!("exit"),
                     text_track_cue.clone(),
                 );
             }
@@ -761,7 +760,7 @@ impl HTMLMediaElement {
             if !text_track_cue.is_active() {
                 prepare_an_event(
                     text_track_cue.start_time(),
-                    atom!("enter"),
+                    local_name!("enter"),
                     text_track_cue.clone(),
                 );
             }
@@ -803,10 +802,10 @@ impl HTMLMediaElement {
                 .media_element_task_source()
                 .queue(task!(queue_event: move |cx| {
                     let text_track = text_track.root();
-                    text_track.upcast::<EventTarget>().fire_event(cx, atom!("cuechange"));
+                    text_track.upcast::<EventTarget>().fire_event(cx, local_name!("cuechange"));
 
                     if let Some(track_element) = text_track.associated_track() {
-                        track_element.upcast::<EventTarget>().fire_event(cx, atom!("cuechange"));
+                        track_element.upcast::<EventTarget>().fire_event(cx, local_name!("cuechange"));
                     }
                 }));
         }
@@ -874,7 +873,7 @@ impl HTMLMediaElement {
 
             // Step 3.3. Queue a media element task given the media element to fire an event named
             // play at the element.
-            self.queue_media_element_task_to_fire_event(atom!("play"));
+            self.queue_media_element_task_to_fire_event(local_name!("play"));
 
             // Step 3.4. If the media element's readyState attribute has the value HAVE_NOTHING,
             // HAVE_METADATA, or HAVE_CURRENT_DATA, queue a media element task given the media
@@ -885,7 +884,7 @@ impl HTMLMediaElement {
                 ReadyState::HaveNothing |
                 ReadyState::HaveMetadata |
                 ReadyState::HaveCurrentData => {
-                    self.queue_media_element_task_to_fire_event(atom!("waiting"));
+                    self.queue_media_element_task_to_fire_event(local_name!("waiting"));
                 },
                 ReadyState::HaveFutureData | ReadyState::HaveEnoughData => {
                     self.notify_about_playing();
@@ -951,10 +950,10 @@ impl HTMLMediaElement {
 
                     this.fulfill_in_flight_play_promises(cx, |cx| {
                         // Step 2.3.1. Fire an event named timeupdate at the element.
-                        this.upcast::<EventTarget>().fire_event(cx, atom!("timeupdate"));
+                        this.upcast::<EventTarget>().fire_event(cx, local_name!("timeupdate"));
 
                         // Step 2.3.2. Fire an event named pause at the element.
-                        this.upcast::<EventTarget>().fire_event(cx, atom!("pause"));
+                        this.upcast::<EventTarget>().fire_event(cx, local_name!("pause"));
 
                         // Step 2.3.3. Reject pending play promises with promises and an
                         // "AbortError" DOMException.
@@ -995,7 +994,7 @@ impl HTMLMediaElement {
 
                 this.fulfill_in_flight_play_promises(cx, |cx| {
                     // Step 2.1. Fire an event named playing at the element.
-                    this.upcast::<EventTarget>().fire_event(cx, atom!("playing"));
+                    this.upcast::<EventTarget>().fire_event(cx, local_name!("playing"));
 
                     // Step 2.2. Resolve pending play promises with promises.
                     // Done after running this closure in `fulfill_in_flight_play_promises`.
@@ -1025,7 +1024,7 @@ impl HTMLMediaElement {
             (ReadyState::HaveNothing, ReadyState::HaveMetadata) => {
                 // > Queue a media element task given the media element to fire an event named
                 // > loadedmetadata at the element.
-                self.queue_media_element_task_to_fire_event(atom!("loadedmetadata"));
+                self.queue_media_element_task_to_fire_event(local_name!("loadedmetadata"));
                 return;
             },
             // => "If the previous ready state was HAVE_METADATA and the new ready state is
@@ -1049,7 +1048,7 @@ impl HTMLMediaElement {
                                 return;
                             }
 
-                            this.upcast::<EventTarget>().fire_event(cx, atom!("loadeddata"));
+                            this.upcast::<EventTarget>().fire_event(cx, local_name!("loadeddata"));
                             // Once the readyState attribute reaches HAVE_CURRENT_DATA, after the
                             // loadeddata event has been fired, set the element's
                             // delaying-the-load-event flag to false.
@@ -1086,8 +1085,8 @@ impl HTMLMediaElement {
                     !self.is_paused_for_user_interaction() &&
                     !self.is_paused_for_in_band_content()
                 {
-                    self.queue_media_element_task_to_fire_event(atom!("timeupdate"));
-                    self.queue_media_element_task_to_fire_event(atom!("waiting"));
+                    self.queue_media_element_task_to_fire_event(local_name!("timeupdate"));
+                    self.queue_media_element_task_to_fire_event(local_name!("waiting"));
                 }
             },
 
@@ -1096,7 +1095,7 @@ impl HTMLMediaElement {
             (old, ReadyState::HaveFutureData) if old <= ReadyState::HaveCurrentData => {
                 // > The user agent must queue a media element task given the media element to fire an
                 // > event named canplay at the element.
-                self.queue_media_element_task_to_fire_event(atom!("canplay"));
+                self.queue_media_element_task_to_fire_event(local_name!("canplay"));
 
                 // > If the element's paused attribute is false, the user agent must notify about playing
                 // > for the element.
@@ -1112,7 +1111,7 @@ impl HTMLMediaElement {
                 // > to fire an event named canplay at the element, and,
                 // > if the element's paused attribute is false, notify about playing for the element.
                 if old_ready_state <= ReadyState::HaveCurrentData {
-                    self.queue_media_element_task_to_fire_event(atom!("canplay"));
+                    self.queue_media_element_task_to_fire_event(local_name!("canplay"));
                     if !self.Paused() {
                         self.notify_about_playing();
                     }
@@ -1120,7 +1119,7 @@ impl HTMLMediaElement {
 
                 // > The user agent must queue a media element task given the media element to fire an
                 // > event named canplaythrough at the element.
-                self.queue_media_element_task_to_fire_event(atom!("canplaythrough"));
+                self.queue_media_element_task_to_fire_event(local_name!("canplaythrough"));
 
                 // > If the element is not eligible for autoplay,
                 // > then the user agent must abort these substeps.
@@ -1143,7 +1142,7 @@ impl HTMLMediaElement {
 
                     // Step 3. Queue a media element task given the element to fire an event named play
                     // at the element.
-                    self.queue_media_element_task_to_fire_event(atom!("play"));
+                    self.queue_media_element_task_to_fire_event(local_name!("play"));
 
                     // Step 4. Notify about playing for the element.
                     self.notify_about_playing();
@@ -1251,7 +1250,7 @@ impl HTMLMediaElement {
 
         // Step 8. Queue a media element task given the media element to fire an event named
         // loadstart at the media element.
-        self.queue_media_element_task_to_fire_event(atom!("loadstart"));
+        self.queue_media_element_task_to_fire_event(local_name!("loadstart"));
 
         // Step 9. Run the appropriate steps from the following list:
         match mode {
@@ -1410,7 +1409,7 @@ impl HTMLMediaElement {
                 }
 
                 let source = trusted_source.root();
-                source.upcast::<EventTarget>().fire_event(cx, atom!("error"));
+                source.upcast::<EventTarget>().fire_event(cx, local_name!("error"));
             }));
 
         // Step 9.children.11. Await a stable state.
@@ -1651,7 +1650,7 @@ impl HTMLMediaElement {
 
                     // Step 5.remote.1.2. Queue a media element task given the media element to fire
                     // an event named suspend at the element.
-                    self.queue_media_element_task_to_fire_event(atom!("suspend"));
+                    self.queue_media_element_task_to_fire_event(local_name!("suspend"));
 
                     // Step 5.remote.1.3. Queue a media element task given the media element to set
                     // the element's delaying-the-load-event flag to false. This stops delaying the
@@ -1757,7 +1756,7 @@ impl HTMLMediaElement {
                     this.show_poster.set(true);
 
                     // Step 5. Fire an event named error at the media element.
-                    this.upcast::<EventTarget>().fire_event(cx, atom!("error"));
+                    this.upcast::<EventTarget>().fire_event(cx, local_name!("error"));
 
                     if let Some(ref player) = *this.player.borrow()
                         && let Err(error) = player.lock().unwrap().stop() {
@@ -1850,7 +1849,7 @@ impl HTMLMediaElement {
         // queue a media element task given the media element to fire an event named abort at the
         // media element.
         if network_state == NetworkState::Loading || network_state == NetworkState::Idle {
-            self.queue_media_element_task_to_fire_event(atom!("abort"));
+            self.queue_media_element_task_to_fire_event(local_name!("abort"));
         }
 
         // Reset the media player for any previously playing media resource (see Step 11).
@@ -1860,7 +1859,7 @@ impl HTMLMediaElement {
         if network_state != NetworkState::Empty {
             // Step 7.1. Queue a media element task given the media element to fire an event named
             // emptied at the media element.
-            self.queue_media_element_task_to_fire_event(atom!("emptied"));
+            self.queue_media_element_task_to_fire_event(local_name!("emptied"));
 
             // Step 7.2. If a fetching process is in progress for the media element, the user agent
             // should stop it.
@@ -1904,7 +1903,7 @@ impl HTMLMediaElement {
             // the media element to fire an event named timeupdate at the media element.
             self.current_playback_position.set(0.);
             if self.official_playback_position.get() != 0. {
-                self.queue_media_element_task_to_fire_event(atom!("timeupdate"));
+                self.queue_media_element_task_to_fire_event(local_name!("timeupdate"));
             }
             self.official_playback_position.set(0.);
 
@@ -1930,7 +1929,7 @@ impl HTMLMediaElement {
 
     /// Queue a media element task given the media element to fire an event at the media element.
     /// <https://html.spec.whatwg.org/multipage/#queue-a-media-element-task>
-    fn queue_media_element_task_to_fire_event(&self, name: Atom) {
+    fn queue_media_element_task_to_fire_event(&self, name: LocalName) {
         let this = Trusted::new(self);
         let generation_id = self.generation_id.get();
 
@@ -2091,7 +2090,7 @@ impl HTMLMediaElement {
         self.delay_load_event(cx, false);
 
         // Step 5. Fire an event named error at the media element.
-        self.upcast::<EventTarget>().fire_event(cx, atom!("error"));
+        self.upcast::<EventTarget>().fire_event(cx, local_name!("error"));
 
         // Step 6. Abort the overall resource selection algorithm.
         self.update_keep_alive();
@@ -2178,7 +2177,7 @@ impl HTMLMediaElement {
 
         // Step 10. Queue a media element task given the media element to fire an event named
         // seeking at the element.
-        self.queue_media_element_task_to_fire_event(atom!("seeking"));
+        self.queue_media_element_task_to_fire_event(local_name!("seeking"));
 
         // Step 11. Set the current playback position to the new playback position.
         self.current_playback_position.set(time);
@@ -2215,17 +2214,17 @@ impl HTMLMediaElement {
 
         // Step 16. Queue a media element task given the media element to fire an event named
         // timeupdate at the element.
-        self.queue_media_element_task_to_fire_event(atom!("timeupdate"));
+        self.queue_media_element_task_to_fire_event(local_name!("timeupdate"));
 
         // Step 17. Queue a media element task given the media element to fire an event named seeked
         // at the element.
-        self.queue_media_element_task_to_fire_event(atom!("seeked"));
+        self.queue_media_element_task_to_fire_event(local_name!("seeked"));
     }
 
     /// <https://html.spec.whatwg.org/multipage/#poster-frame>
     pub(crate) fn set_poster_frame(&self, no_gc: &NoGC, image: Option<Arc<RasterImage>>) {
         if pref!(media_testing_enabled) && image.is_some() {
-            self.queue_media_element_task_to_fire_event(atom!("postershown"));
+            self.queue_media_element_task_to_fire_event(local_name!("postershown"));
         }
 
         self.video_renderer.lock().unwrap().set_poster_frame(image);
@@ -2465,7 +2464,7 @@ impl HTMLMediaElement {
                 }
 
                 // Step 3.1. Fire an event named timeupdate at the media element.
-                this.upcast::<EventTarget>().fire_event(cx, atom!("timeupdate"));
+                this.upcast::<EventTarget>().fire_event(cx, local_name!("timeupdate"));
 
                 // Step 3.2. If the media element has ended playback, the direction of playback is
                 // forwards, and paused is false, then:
@@ -2476,7 +2475,7 @@ impl HTMLMediaElement {
                     this.paused.set(true);
 
                     // Step 3.2.2. Fire an event named pause at the media element.
-                    this.upcast::<EventTarget>().fire_event(cx, atom!("pause"));
+                    this.upcast::<EventTarget>().fire_event(cx, local_name!("pause"));
 
                     // Step 3.2.3. Take pending play promises and reject pending play promises with
                     // the result and an "AbortError" DOMException.
@@ -2485,7 +2484,7 @@ impl HTMLMediaElement {
                 }
 
                 // Step 3.3. Fire an event named ended at the media element.
-                this.upcast::<EventTarget>().fire_event(cx, atom!("ended"));
+                this.upcast::<EventTarget>().fire_event(cx, local_name!("ended"));
 
                 this.update_keep_alive();
             }));
@@ -2501,7 +2500,7 @@ impl HTMLMediaElement {
         // a media element task given the media element to fire an event named timeupdate at the
         // element.
         if self.current_playback_position.get() <= self.earliest_possible_position() {
-            self.queue_media_element_task_to_fire_event(atom!("timeupdate"));
+            self.queue_media_element_task_to_fire_event(local_name!("timeupdate"));
             self.update_keep_alive();
         }
     }
@@ -2607,7 +2606,7 @@ impl HTMLMediaElement {
             let event = TrackEvent::new(
                 cx,
                 self.global().as_window(),
-                atom!("addtrack"),
+                local_name!("addtrack"),
                 false,
                 false,
                 &Some(VideoTrackOrAudioTrackOrTextTrack::AudioTrack(audio_track)),
@@ -2675,7 +2674,7 @@ impl HTMLMediaElement {
             let event = TrackEvent::new(
                 cx,
                 self.global().as_window(),
-                atom!("addtrack"),
+                local_name!("addtrack"),
                 false,
                 false,
                 &Some(VideoTrackOrAudioTrackOrTextTrack::VideoTrack(video_track)),
@@ -2714,7 +2713,7 @@ impl HTMLMediaElement {
                 .duration
                 .map_or(f64::INFINITY, |duration| duration.as_secs_f64()),
         );
-        self.queue_media_element_task_to_fire_event(atom!("durationchange"));
+        self.queue_media_element_task_to_fire_event(local_name!("durationchange"));
 
         // Step 5. For video elements, set the videoWidth and videoHeight attributes, and queue a
         // media element task given the media element to fire an event named resize at the media
@@ -2725,7 +2724,7 @@ impl HTMLMediaElement {
                 Some(metadata.width),
                 Some(metadata.height),
             );
-            self.queue_media_element_task_to_fire_event(atom!("resize"));
+            self.queue_media_element_task_to_fire_event(local_name!("resize"));
         }
 
         // Step 6. Set the readyState attribute to HAVE_METADATA.
@@ -2797,7 +2796,7 @@ impl HTMLMediaElement {
         // queue a media element task given the media element to fire an event named durationchange
         // at the media element.
         // <https://html.spec.whatwg.org/multipage/#offsets-into-the-media-resource:media-resource-22>
-        self.queue_media_element_task_to_fire_event(atom!("durationchange"));
+        self.queue_media_element_task_to_fire_event(local_name!("durationchange"));
 
         // If the duration is changed such that the current playback position ends up being greater
         // than the time of the end of the media resource, then the user agent must also seek to the
@@ -2830,7 +2829,7 @@ impl HTMLMediaElement {
                 Some(frame.width as u32),
                 Some(frame.height as u32),
             ) {
-                self.queue_media_element_task_to_fire_event(atom!("resize"));
+                self.queue_media_element_task_to_fire_event(local_name!("resize"));
             } else {
                 // If the natural dimensions have not been changed, the node should be marked as
                 // damaged to force a repaint with the new frame contents.
@@ -3356,7 +3355,7 @@ impl HTMLMediaElementMethods<crate::DomTypeHolder> for HTMLMediaElement {
         if idl_value_changed {
             // Step 4. Queue a media element task given element to
             // fire an event named volumechange at element.
-            self.queue_media_element_task_to_fire_event(atom!("volumechange"));
+            self.queue_media_element_task_to_fire_event(local_name!("volumechange"));
         }
     }
 
@@ -3492,7 +3491,7 @@ impl HTMLMediaElementMethods<crate::DomTypeHolder> for HTMLMediaElement {
 
         // The user agent must queue a media element task given the media element to fire an event
         // named ratechange at the media element.
-        self.queue_media_element_task_to_fire_event(atom!("ratechange"));
+        self.queue_media_element_task_to_fire_event(local_name!("ratechange"));
 
         Ok(())
     }
@@ -3533,7 +3532,7 @@ impl HTMLMediaElementMethods<crate::DomTypeHolder> for HTMLMediaElement {
 
         // The user agent must queue a media element task given the media element to fire an event
         // named ratechange at the media element.
-        self.queue_media_element_task_to_fire_event(atom!("ratechange"));
+        self.queue_media_element_task_to_fire_event(local_name!("ratechange"));
 
         Ok(())
     }
@@ -3697,7 +3696,7 @@ impl HTMLMediaElementMethods<crate::DomTypeHolder> for HTMLMediaElement {
 
         // The user agent must queue a media element task given the media element to fire an event
         // named volumechange at the media element.
-        self.queue_media_element_task_to_fire_event(atom!("volumechange"));
+        self.queue_media_element_task_to_fire_event(local_name!("volumechange"));
 
         // Then, if the media element is not allowed to play, the user agent must run the internal
         // pause steps for the media element.
@@ -4200,7 +4199,7 @@ impl FetchResponseListener for HTMLMediaElementFetchListener {
         // received, whichever is least frequent, queue a media element task given the media element
         // to fire an event named progress at the element.
         if Instant::now() > self.next_progress_event {
-            element.queue_media_element_task_to_fire_event(atom!("progress"));
+            element.queue_media_element_task_to_fire_event(local_name!("progress"));
             self.next_progress_event = Instant::now() + Duration::from_millis(350);
         }
     }
@@ -4252,7 +4251,7 @@ impl FetchResponseListener for HTMLMediaElementFetchListener {
             // Step 1. Fire an event named progress at the media element.
             element
                 .upcast::<EventTarget>()
-                .fire_event(cx, atom!("progress"));
+                .fire_event(cx, local_name!("progress"));
 
             // Step 2. Set the networkState to NETWORK_IDLE and fire an event named suspend at the
             // media element.
@@ -4260,7 +4259,7 @@ impl FetchResponseListener for HTMLMediaElementFetchListener {
 
             element
                 .upcast::<EventTarget>()
-                .fire_event(cx, atom!("suspend"));
+                .fire_event(cx, local_name!("suspend"));
         } else if status.is_err() && element.ready_state.get() != ReadyState::HaveNothing {
             // => "If the connection is interrupted after some media data has been received..."
             element.media_data_processing_fatal_steps(cx, MEDIA_ERR_NETWORK);

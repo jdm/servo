@@ -832,7 +832,7 @@ impl HTMLFormElement {
             let should_continue = SubmitEvent::new(
                 cx,
                 self.global().as_window(),
-                atom!("submit"),
+                local_name!("submit"),
                 true,
                 true,
                 submitter_button,
@@ -1318,7 +1318,7 @@ impl HTMLFormElement {
                 // field, with the cancelable attribute initialized to true.
                 let not_canceled = field
                     .upcast::<EventTarget>()
-                    .fire_cancelable_event(cx, atom!("invalid"));
+                    .fire_cancelable_event(cx, local_name!("invalid"));
                 // Step 6.2: If notCanceled is true, then add field to unhandled invalid controls.
                 if not_canceled {
                     return Some(field);
@@ -1461,7 +1461,7 @@ impl HTMLFormElement {
         let event = FormDataEvent::new(
             cx,
             &window,
-            atom!("formdata"),
+            local_name!("formdata"),
             EventBubbles::Bubbles,
             EventCancelable::NotCancelable,
             &form_data,
@@ -1492,7 +1492,7 @@ impl HTMLFormElement {
         // with the bubbles and cancelable attributes initialized to true.
         let reset = self
             .upcast::<EventTarget>()
-            .fire_bubbling_cancelable_event(cx, atom!("reset"));
+            .fire_bubbling_cancelable_event(cx, local_name!("reset"));
         if !reset {
             return;
         }

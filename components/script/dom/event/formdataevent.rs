@@ -6,7 +6,7 @@ use dom_struct::dom_struct;
 use js::context::JSContext;
 use js::rust::HandleObject;
 use script_bindings::reflector::reflect_dom_object_with_proto;
-use stylo_atoms::Atom;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::EventBinding::EventMethods;
 use crate::dom::bindings::codegen::Bindings::FormDataEventBinding;
@@ -29,7 +29,7 @@ impl FormDataEvent {
     pub(crate) fn new(
         cx: &mut JSContext,
         window: &Window,
-        type_: Atom,
+        type_: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         form_data: &FormData,
@@ -41,7 +41,7 @@ impl FormDataEvent {
         cx: &mut JSContext,
         window: &Window,
         proto: Option<HandleObject>,
-        type_: Atom,
+        type_: LocalName,
         can_bubble: EventBubbles,
         cancelable: EventCancelable,
         form_data: &FormData,
@@ -80,7 +80,7 @@ impl FormDataEventMethods<crate::DomTypeHolder> for FormDataEvent {
             cx,
             window,
             proto,
-            Atom::from(type_),
+            LocalName::from(type_),
             bubbles,
             cancelable,
             &init.formData.clone(),

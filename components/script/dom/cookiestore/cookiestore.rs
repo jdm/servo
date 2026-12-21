@@ -21,9 +21,9 @@ use script_bindings::reflector::reflect_dom_object;
 use servo_base::generic_channel::{GenericCallback, GenericSend, GenericSender};
 use servo_base::id::CookieStoreId;
 use servo_url::ServoUrl;
-use style::Atom;
 use style::str::starts_with_ignore_ascii_case;
 use time::OffsetDateTime;
+use web_atoms::LocalName;
 
 use crate::dom::bindings::codegen::Bindings::CookieStoreBinding::{
     CookieInit, CookieListItem, CookieStoreDeleteOptions, CookieStoreGetOptions, CookieStoreMethods,
@@ -105,12 +105,12 @@ impl CookieListener {
                 let global = store.global();
                 if let Some(window) = global.downcast::<Window>() {
                     // Step 1. For every Window window, run the following steps:
-                    store.fire_a_change_event(cx, atom!("change"), changes, window);
+                    store.fire_a_change_event(cx, local_name!("change"), changes, window);
                 } else if let Some(service_worker_global_scope) =
                     global.downcast::<ServiceWorkerGlobalScope>()
                 {
                     // Step 2. For every service worker registration registration, run the following steps:
-                    store.fire_a_cookiechange_event(cx, atom!("cookiechange"), changes, service_worker_global_scope);
+                    store.fire_a_cookiechange_event(cx, local_name!("cookiechange"), changes, service_worker_global_scope);
                 }
                 }));
             return;
@@ -1042,7 +1042,7 @@ impl CookieStore {
     fn fire_a_change_event(
         &self,
         cx: &mut JSContext,
-        type_: Atom,
+        type_: LocalName,
         changes: Vec<CookieChange>,
         window: &Window,
     ) {
@@ -1066,7 +1066,7 @@ impl CookieStore {
     fn fire_a_cookiechange_event(
         &self,
         cx: &mut JSContext,
-        type_: Atom,
+        type_: LocalName,
         changes: Vec<CookieChange>,
         global_scope: &ServiceWorkerGlobalScope,
     ) {
