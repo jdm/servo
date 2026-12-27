@@ -15,6 +15,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose;
 use bytes::Bytes;
 use content_security_policy::sandboxing_directive::SandboxingFlagSet;
+use crossbeam_channel::Sender;
 #[cfg(feature = "devtools")]
 use data_url::mime::Mime as DataMime;
 use devtools_traits::ScriptToDevtoolsControlMsg;
@@ -110,8 +111,10 @@ use crate::event_loop::document_loader::{DocumentLoader, LoadType};
 use crate::event_loop::script_thread::{
     RealmPrerequisites, ScriptThread, obtain_a_browsing_context, with_script_thread,
 };
+use crate::messaging::MainThreadScriptMsg;
 use crate::realms::enter_auto_realm;
 use crate::runtime::script_runtime::IntroductionType;
+use crate::tasks::task_source::SendableTaskSource;
 
 mod async_html;
 pub(crate) mod encoding;
@@ -986,6 +989,19 @@ struct NavigationParams {
     response_url: ServoUrl,
 }
 
+enum ResponseState {
+    AwaitingHeaders,
+    AwaitingEof,
+    Complete(bool, ResourceFetchTiming),
+}
+
+#[derive(Debug, PartialEq)]
+enum DocumentState {
+    AwaitingResponseChecks,
+    AwaitingResourceHeader,
+    Created,
+}
+
 /// The context required for asynchronously fetching a document
 /// and parsing it progressively.
 #[cfg_attr(crown, crown::unrooted_must_root_lint::must_root)]
@@ -995,8 +1011,12 @@ pub(crate) struct ParserContext {
     parser: Option<Dom<ServoParser>>,
     /// Is this a synthesized document
     is_synthesized_document: bool,
-    /// Has a document already been loaded (relevant for checking the resource header)
-    has_loaded_document: bool,
+    /*/// Has a document already been loaded (relevant for checking the resource header)
+    has_loaded_document: bool,*/
+    #[no_trace]
+    response_state: ResponseState,
+    #[no_trace]
+    document_state: Option<DocumentState>,
     /// The [`WebViewId`] of the `WebView` associated with this document.
     #[no_trace]
     webview_id: WebViewId,
@@ -1047,6 +1067,15 @@ pub(crate) struct ParserContext {
     webview_state: Rc<WebViewState>,
     #[no_trace]
     about_base_url: Option<ServoUrl>,
+
+    #[no_trace]
+    script_thread_sender: Sender<MainThreadScriptMsg>,
+    navigation_and_traversal_task_source: Option<SendableTaskSource>,
+
+    error: Option<String>,
+
+    #[no_trace]
+    endpoints_list: Option<Vec<crate::dom::reporting::reportingendpoint::ReportingEndpoint>>,
 }
 
 impl js::gc::Rootable for ParserContext {}
@@ -1072,12 +1101,16 @@ impl ParserContext {
         user_content_manager_id: Option<UserContentManagerId>,
         resource_threads: ResourceThreads,
         webview_state: Rc<WebViewState>,
-        about_base_url: Option<ServoUrl>
+        about_base_url: Option<ServoUrl>,
+        script_thread_sender: Sender<MainThreadScriptMsg>,
+        navigation_and_traversal_task_source: Option<SendableTaskSource>,
     ) -> ParserContext {
         ParserContext {
             parser: None,
             is_synthesized_document: false,
-            has_loaded_document: false,
+            //has_loaded_document: false,
+            document_state: None,
+            response_state: ResponseState::AwaitingHeaders,
             webview_id,
             pipeline_id,
             url,
@@ -1100,6 +1133,10 @@ impl ParserContext {
             resource_threads,
             webview_state,
             about_base_url,
+            script_thread_sender,
+            navigation_and_traversal_task_source,
+            error: None,
+            endpoints_list: None,
         }
     }
 
@@ -1154,7 +1191,7 @@ impl ParserContext {
 
     /// <https://html.spec.whatwg.org/multipage/#initialise-the-document-object>
     fn initialize_document_object(
-        &self,
+        &mut self,
         cx: &mut JSContext,
         type_: IsHTMLDocument,
         content_type: &DataMime,
@@ -1277,6 +1314,10 @@ impl ParserContext {
             })
             .expect("script thread must be available")
         };
+
+        if let Some(endpoints) = self.endpoints_list.take() {
+            window.set_endpoints_list(endpoints);
+        }
 
         // Step 12. Let loadTimingInfo be a new document load timing info.
         // TODO
@@ -1431,8 +1472,10 @@ impl ParserContext {
 
     /// <https://html.spec.whatwg.org/multipage/#loading-a-document>
     fn load_document(&mut self, cx: &mut JSContext) -> DomRoot<Document> {
-        assert!(!self.has_loaded_document);
-        self.has_loaded_document = true;
+        assert!(!matches!(self.document_state, Some(DocumentState::Created)));
+        self.document_state = Some(DocumentState::Created);
+        //assert!(!self.has_loaded_document);
+        //self.has_loaded_document = true;
         // Step 1. Let type be the computed type of navigationParams's response.
         let content_type = &self.navigation_params.as_ref().unwrap().content_type;
         let mime_type = MimeClassifier::default().classify(
@@ -1734,13 +1777,37 @@ impl ParserContext {
         cx: &mut JSContext,
         page: String,
     ) -> DomRoot<Document> {
-        /*self.is_synthesized_document = true;
+        // Step 5. Let document be the result of creating and initializing a Document object given "html", "text/html", and navigationParams.
+        let document = self.initialize_document_object(
+            cx,
+            IsHTMLDocument::HTMLDocument,
+            &DataMime::new("text", "html"),
+        );
+
+        ServoParser::parse_html_document(
+            cx,
+            &document,
+            None,
+            self.navigation_params
+                .as_ref()
+                .unwrap()
+                .response_url
+                .clone(),
+            None, //XXXjdm encoding hint from content type
+            None, //XXXjdm self.container_document_encoding
+        );
+
+        let parser = document.get_current_parser().unwrap();
+
+        self.is_synthesized_document = true;
         parser.document.mark_as_internal();
         parser.push_string_input_chunk(cx, page);
         // Step 7. Act as if the user agent had stopped parsing document.
         parser.last_chunk_received.set(true);
-        parser.parse_sync(cx);*/
-        todo!()
+        parser.parse_sync(cx);
+
+        // Step 8. Return document.
+        document
     }
 
     /// Add a PerformanceNavigationTiming entry to the globalscope's Performance buffer.
@@ -1792,6 +1859,8 @@ impl ParserContext {
         cx: &mut JSContext,
         meta_result: Result<FetchMetadata, NetworkError>,
     ) {
+        self.response_state = ResponseState::AwaitingEof;
+
         let (metadata, mut error) = match meta_result {
             Ok(meta) => (Some(meta.into()), None),
             Err(error) => (
@@ -1861,6 +1930,8 @@ impl ParserContext {
             self.source_origin.clone(),
         );
 
+        self.document_state = Some(DocumentState::AwaitingResponseChecks);
+
         //self.document = Some(Trusted::new(&*document));*/
         /*if document
             .get_current_parser()
@@ -1917,7 +1988,8 @@ impl ParserContext {
 
         if let Some(endpoints) = endpoints_list {
             window.set_endpoints_list(endpoints);
-        }*/
+    }*/
+        self.endpoints_list = endpoints_list;
         // https://html.spec.whatwg.org/multipage/#language
         // > then language information from a higher-level protocol (such as HTTP),
         // > if any, must be used as the final fallback language instead
@@ -1925,8 +1997,11 @@ impl ParserContext {
         if let Some(parser) = document.get_current_parser() {
             self.parser = Some(Trusted::new(&*parser));
         }*/
+
+        // Step 27. Return a new navigation params, with...
+        let policy_container = Arc::new(policy_container);
         self.navigation_params = Some(NavigationParams {
-            policy_container: Arc::new(policy_container),
+            policy_container: policy_container.clone(),
             content_type,
             final_sandboxing_flag_set,
             link_headers,
@@ -1937,11 +2012,92 @@ impl ParserContext {
                 .target_snapshot_params
                 .iframe_element_referrer_policy,
             redirect_taint,
-            origin,
+            origin: origin.clone(),
             last_modified: None, //XXXjdm
             status: metadata.as_ref().unwrap().status.clone(),
             response_url: metadata.as_ref().unwrap().final_url.clone(),
         });
+
+        // Step 5. Queue a global task on the navigation and traversal task source, given navigable's active window, to run these steps:
+        if error.is_none() && let Some(ref task_source) = self.navigation_and_traversal_task_source {
+            let browsing_context_id = self.browsing_context_id.clone();
+            let url = self.url.clone().into_url();
+            let headers = metadata.as_ref().unwrap().headers.clone();
+            let script_thread_sender = self.script_thread_sender.clone();
+            let pipeline_id = self.pipeline_id.clone();
+            let origin = origin.snapshot();
+            task_source
+                .queue(task!(perform_response_checks: move |cx| {
+                    // Step 5.1. If navigable's ongoing navigation no longer equals navigationId, then run completionSteps and abort these steps.
+                    // Step 5.2. Let saveExtraDocumentState be true.
+                    // Step 5.3. If navigationParams is a non-fetch scheme navigation params:
+                    // TODO
+
+                    let fail_response = |document: Option<&Document>| {
+                        // Step 4.1. Set entry's document state's document to the result of creating a document for inline content
+                        // that doesn't have a DOM, given navigable, null, navTimingType, and userInvolvement.
+                        // The inline content should indicate to the user the sort of error that occurred.
+                        // TODO
+
+                        // Step 4.2. Make document unsalvageable given entry's document state's document and "navigation-failure".
+                        if let Some(document) = document {
+                            document.make_document_unsalvageable();
+                        }
+                        // Step 4.3. Set saveExtraDocumentState to false.
+                        // TODO
+                        // Step 4.4. If navigationParams is not null, then:
+                        // TODO
+
+                        let _ = script_thread_sender.send(MainThreadScriptMsg::ResponseChecksComplete(pipeline_id, false));
+                    };
+
+                    // Step 5.4. Otherwise, if any of the following are true:
+                    // * navigationParams is null;
+                    // TODO
+
+                    // * the result of should navigation response to navigation request of
+                    //   type in target be blocked by Content Security Policy? given
+                    //   navigationParams's request, navigationParams's response, navigationParams's policy container's CSP list,
+                    //   cspNavigationType, and navigable is "Blocked";
+                    let script_window_proxies = ScriptThread::window_proxies();
+                    let Some(window_proxy) = script_window_proxies.find_window_proxy(browsing_context_id) else {
+                        return fail_response(None);
+                    };
+                    let Some(document) = window_proxy.document() else {
+                        return fail_response(None);
+                    };
+                    let window = document.window();
+                    if policy_container.csp_list.should_navigation_response_to_navigation_request_be_blocked(
+                        cx,
+                        &window,
+                        url,
+                        &origin.immutable().clone().into_url_origin(),
+                    ) {
+                        return fail_response(Some(&document));
+                    }
+                    // * navigationParams's reserved environment is non-null and the result of
+                    //   checking a navigation response's adherence to its embedder policy given navigationParams's response,
+                    //   navigable, and navigationParams's policy container's embedder policy is false; or
+                    // TODO
+
+                    // * the result of checking a navigation response's adherence to `X-Frame-Options`
+                    //   given navigationParams's response, navigable, navigationParams's policy container's CSP list,
+                    //   and navigationParams's origin is false,
+                    if !check_a_navigation_response_adherence_to_x_frame_options(
+                        &window,
+                        policy_container.csp_list.as_ref(),
+                        &MutableOrigin::from_snapshot(origin),
+                        headers.as_ref(),
+                    ) {
+                        return fail_response(Some(&document));
+                    }
+
+                    let _ = script_thread_sender.send(MainThreadScriptMsg::ResponseChecksComplete(pipeline_id, true));
+                }
+            ));
+        } else {
+            self.complete_response_check(cx, true);
+        }
 
         // Part of https://html.spec.whatwg.org/multipage/#loading-a-document
         //
@@ -1951,73 +2107,78 @@ impl ParserContext {
         // navigationParams's navigable, navigationParams's id, navigationParams's navigation timing type,
         // and navigationParams's user involvement.
         if let Some(error) = error {
-            let page = match error {
-                NetworkError::SslValidation(reason, bytes) => {
-                    let bytes_resource = resources::read_bytes(Resource::BadCertHTML);
-                    let page = str::from_utf8(bytes_resource.as_ref())
-                        .expect("BadCertHTML Resource not valid utf8");
-                    let page = page.replace("${reason}", &reason);
-                    let encoded_bytes = general_purpose::STANDARD_NO_PAD.encode(bytes);
-                    let page = page.replace("${bytes}", encoded_bytes.as_str());
-                    page.replace("${secret}", &net_traits::PRIVILEGED_SECRET.to_string())
-                },
-                NetworkError::BlobURLStoreError(reason) |
-                NetworkError::WebsocketConnectionFailure(reason) |
-                NetworkError::HttpError(reason) |
-                NetworkError::ResourceLoadError(reason) |
-                NetworkError::MimeType(reason) => {
-                    let resource_bytes = resources::read_bytes(Resource::NetErrorHTML);
-                    let page = str::from_utf8(resource_bytes.as_ref())
-                        .expect("NetErrorHTML Resource not valid utf8");
-                    page.replace("${reason}", &reason)
-                },
-                NetworkError::Crash(details) => {
-                    let resource_bytes = resources::read_bytes(Resource::CrashHTML);
-                    let page = str::from_utf8(resource_bytes.as_ref())
-                        .expect("CrashHTML Resource not valid utf8");
-                    page.replace("${details}", &details)
-                },
-                NetworkError::UnsupportedScheme |
-                NetworkError::CorsGeneral |
-                NetworkError::CrossOriginResponse |
-                NetworkError::CorsCredentials |
-                NetworkError::CorsAllowMethods |
-                NetworkError::CorsAllowHeaders |
-                NetworkError::CorsMethod |
-                NetworkError::CorsAuthorization |
-                NetworkError::CorsHeaders |
-                NetworkError::ConnectionFailure |
-                NetworkError::RedirectError |
-                NetworkError::TooManyRedirects |
-                NetworkError::TooManyInFlightKeepAliveRequests |
-                NetworkError::InvalidMethod |
-                NetworkError::ContentSecurityPolicy |
-                NetworkError::Nosniff |
-                NetworkError::SubresourceIntegrity |
-                NetworkError::MixedContent |
-                NetworkError::CacheError |
-                NetworkError::InvalidPort |
-                NetworkError::LocalDirectoryError |
-                NetworkError::PartialResponseToNonRangeRequestError |
-                NetworkError::ProtocolHandlerSubstitutionError |
-                NetworkError::DecompressionError => {
-                    let page = resources::read_string(Resource::NetErrorHTML);
-                    page.replace("${reason}", &format!("{:?}", error))
-                },
-                NetworkError::LoadCancelled => {
-                    // The next load will show a page
-                    return;
-                },
-            };
-            /*let parser = document
-            .get_current_parser()
-            .expect("Must have a parser for errors");*/
-            self.document = Some(self.load_inline_unknown_content(cx, page).as_traced());
+            self.error = Self::process_error(error);
         }
     }
 
+    fn process_error(error: NetworkError) -> Option<String> {
+        let page = match error {
+            NetworkError::SslValidation(reason, bytes) => {
+                let bytes_resource = resources::read_bytes(Resource::BadCertHTML);
+                let page = str::from_utf8(bytes_resource.as_ref())
+                    .expect("BadCertHTML Resource not valid utf8");
+                let page = page.replace("${reason}", &reason);
+                let encoded_bytes = general_purpose::STANDARD_NO_PAD.encode(bytes);
+                let page = page.replace("${bytes}", encoded_bytes.as_str());
+                page.replace("${secret}", &net_traits::PRIVILEGED_SECRET.to_string())
+            },
+            NetworkError::BlobURLStoreError(reason) |
+            NetworkError::WebsocketConnectionFailure(reason) |
+            NetworkError::HttpError(reason) |
+            NetworkError::ResourceLoadError(reason) |
+            NetworkError::MimeType(reason) => {
+                let resource_bytes = resources::read_bytes(Resource::NetErrorHTML);
+                let page = str::from_utf8(resource_bytes.as_ref())
+                    .expect("NetErrorHTML Resource not valid utf8");
+                page.replace("${reason}", &reason)
+            },
+            NetworkError::Crash(details) => {
+                let resource_bytes = resources::read_bytes(Resource::CrashHTML);
+                let page = str::from_utf8(resource_bytes.as_ref())
+                    .expect("CrashHTML Resource not valid utf8");
+                page.replace("${details}", &details)
+            },
+            NetworkError::UnsupportedScheme |
+            NetworkError::CorsGeneral |
+            NetworkError::CrossOriginResponse |
+            NetworkError::CorsCredentials |
+            NetworkError::CorsAllowMethods |
+            NetworkError::CorsAllowHeaders |
+            NetworkError::CorsMethod |
+            NetworkError::CorsAuthorization |
+            NetworkError::CorsHeaders |
+            NetworkError::ConnectionFailure |
+            NetworkError::RedirectError |
+            NetworkError::TooManyRedirects |
+            NetworkError::TooManyInFlightKeepAliveRequests |
+            NetworkError::InvalidMethod |
+            NetworkError::ContentSecurityPolicy |
+            NetworkError::Nosniff |
+            NetworkError::SubresourceIntegrity |
+            NetworkError::MixedContent |
+            NetworkError::CacheError |
+            NetworkError::InvalidPort |
+            NetworkError::LocalDirectoryError |
+            NetworkError::PartialResponseToNonRangeRequestError |
+            NetworkError::ProtocolHandlerSubstitutionError |
+            NetworkError::DecompressionError => {
+                let page = resources::read_string(Resource::NetErrorHTML);
+                page.replace("${reason}", &format!("{:?}", error))
+            },
+            NetworkError::LoadCancelled => {
+                // The next load will show a page
+                return None;
+            },
+        };
+        Some(page)
+        /*let parser = document
+        .get_current_parser()
+        .expect("Must have a parser for errors");*/
+        //self.document = Some(self.load_inline_unknown_content(cx, page).as_traced());
+    }
+
     pub(crate) fn process_response_chunk(&mut self, cx: &mut JSContext, payload: Bytes) {
-        if self.is_synthesized_document {
+        if self.is_synthesized_document || self.error.is_some() {
             return;
         }
         /*let Some(parser) = self.parser.as_ref().map(|p| p.root()) else {
@@ -2033,24 +2194,14 @@ impl ParserContext {
         {
             return;
         }
-        if !self.has_loaded_document {
+        if self.document_state != Some(DocumentState::Created) {
             // https://mimesniff.spec.whatwg.org/#read-the-resource-header
             self.navigation_params
                 .as_mut()
                 .unwrap()
                 .resource_header
                 .extend_from_slice(payload.as_ref());
-            // the number of bytes in buffer is greater than or equal to 1445.
-            if self
-                .navigation_params
-                .as_ref()
-                .unwrap()
-                .resource_header
-                .len() >=
-                1445
-            {
-                self.document = Some(self.load_document(cx).as_traced());
-            }
+            self.try_to_create_document(cx);
         } else {
             if let Some(parser) = self.document.as_ref().unwrap().get_current_parser() {
                 parser.parse_bytes_chunk(cx, payload.as_ref());
@@ -2066,15 +2217,18 @@ impl ParserContext {
         cx: &mut JSContext,
         status: Result<(), NetworkError>,
         timing: ResourceFetchTiming,
-    ) {
+    ) -> bool {
+        self.response_state = ResponseState::Complete(status.is_ok(), timing);
+
         //let parser = self.parser.as_ref().map(|parser| parser.root());
         if self
             .parser
             .as_ref()
             .is_some_and(|parser| parser.aborted.get()) ||
-            self.is_synthesized_document
+            self.is_synthesized_document /*||
+            self.error.is_some()*/
         {
-            return;
+            return true;
         }
 
         if let Err(error) = &status {
@@ -2085,9 +2239,56 @@ impl ParserContext {
         // https://mimesniff.spec.whatwg.org/#read-the-resource-header
         //
         // the end of the resource is reached.
-        if !self.has_loaded_document {
-            self.document = Some(self.load_document(cx).as_traced());
+        //if self.load_state == DocumentLoadState::WaitingOnResourceHeader {
+            //self.document = Some(self.load_document(cx).as_traced());
+        //}
+        self.try_to_create_document(cx);
+        self.complete_response_for_document(cx);
+        matches!(self.document_state, Some(DocumentState::Created))
+    }
+
+    pub(crate) fn complete_response_check(&mut self, cx: &mut JSContext, success: bool) -> bool {
+        assert_eq!(self.document_state, Some(DocumentState::AwaitingResponseChecks));
+        if !success {
+            self.error = Self::process_error(NetworkError::ContentSecurityPolicy);
         }
+        self.document_state = Some(DocumentState::AwaitingResourceHeader);
+        self.try_to_create_document(cx);
+        self.complete_response_for_document(cx);
+        matches!(self.document_state, Some(DocumentState::Created)) && matches!(self.response_state, ResponseState::Complete(..))
+    }
+
+    fn try_to_create_document(&mut self, cx: &mut JSContext) {
+        if self.document_state != Some(DocumentState::Created) && let Some(error) = self.error.clone() {
+            self.document = Some(self.load_inline_unknown_content(cx, error).as_traced());
+            self.document_state = Some(DocumentState::Created);
+        }
+
+        if self.document_state != Some(DocumentState::AwaitingResourceHeader) {
+            return;
+        }
+        if matches!(self.response_state, ResponseState::Complete(..)) ||
+        // the number of bytes in buffer is greater than or equal to 1445.
+            self
+            .navigation_params
+            .as_ref()
+            .unwrap()
+            .resource_header
+            .len() >= 1445
+        {
+            self.document = Some(self.load_document(cx).as_traced());
+            self.document_state = Some(DocumentState::Created);
+        }
+    }
+
+    fn complete_response_for_document(&mut self, cx: &mut JSContext) {
+        if !matches!(self.response_state, ResponseState::Complete(..)) {
+            return;
+        }
+        let response_state = std::mem::replace(&mut self.response_state, ResponseState::Complete(Default::default(), ResourceFetchTiming::new(net_traits::ResourceTimingType::None)));
+        let ResponseState::Complete(status, timing) = response_state else {
+            return;
+        };
 
         let Some(ref document) = self.document
         /*.as_ref().map(|document| document.root())(*/
@@ -2095,10 +2296,12 @@ impl ParserContext {
             return;
         };
 
+        assert_eq!(self.document_state, Some(DocumentState::Created));
+
         let mut realm = enter_auto_realm(cx, &**document);
         let cx = &mut realm;
 
-        if status.is_ok() {
+        if status {
             // Step 15 of https://html.spec.whatwg.org/multipage/#initialise-the-document-object
 
             // Step 15.1. Let fullTimingInfo be the result of extracting the full timing info

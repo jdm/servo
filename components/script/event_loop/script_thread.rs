@@ -2218,6 +2218,15 @@ impl ScriptThread {
             ) => {
                 self.handle_embedder_control_response(cx, control_id, response);
             },
+            MainThreadScriptMsg::ResponseChecksComplete(pipeline_id, success) => {
+                let mut contexts = self.incomplete_parser_contexts.0.borrow_mut();
+                let Some(index) = contexts.iter().position(|(id, _)| *id == pipeline_id) else {
+                    return;
+                };
+                if contexts[index].1.complete_response_check(cx, success) {
+                    contexts.remove(index);
+                }
+            },
         }
     }
 
@@ -4383,6 +4392,8 @@ impl ScriptThread {
             self.resource_threads.clone(),
             incomplete.webview_state.clone(),
             incomplete.load_data.about_base_url.clone(),
+            self.senders.self_sender.clone(),
+            self.window_proxies.find_window_proxy(incomplete.browsing_context_id).as_ref().and_then(|window_proxy| window_proxy.document()).map(|document| document.task_manager().navigation_and_traversal_task_source().to_sendable()),
         )));
         self.incomplete_parser_contexts
             .0
@@ -4503,9 +4514,15 @@ impl ScriptThread {
                 );
             }
 
-            let mut context = RootedTraceableBox::new(self.incomplete_parser_contexts.0.borrow_mut().remove(idx).1);
+            //let mut context = RootedTraceableBox::new(self.incomplete_parser_contexts.0.borrow_mut().remove(idx).1);
 
-            context.process_response_eof(cx, eof, timing);
+            let remove = {
+                let (_, ref mut ctxt) = self.incomplete_parser_contexts.0.borrow_mut()[idx];
+                ctxt.process_response_eof(cx, eof, timing)
+            };
+            if remove {
+                self.incomplete_parser_contexts.0.borrow_mut().remove(idx);
+            }
         }
     }
 
@@ -4626,6 +4643,8 @@ impl ScriptThread {
             self.resource_threads.clone(),
             incomplete.webview_state.clone(),
             incomplete.load_data.about_base_url.clone(),
+            self.senders.self_sender.clone(),
+            self.window_proxies.find_window_proxy(incomplete.browsing_context_id).as_ref().and_then(|window_proxy| window_proxy.document()).map(|document| document.task_manager().navigation_and_traversal_task_source().to_sendable()),
         ));
 
         let mut meta = Metadata::default(incomplete.load_data.url.clone());
@@ -4641,6 +4660,7 @@ impl ScriptThread {
 
         let policy_container = incomplete.load_data.policy_container.clone();
         let about_base_url = incomplete.load_data.about_base_url.clone();
+        let pipeline_id = incomplete.pipeline_id;
         self.incomplete_loads.borrow_mut().push(incomplete);
 
         context.process_response(self, cx, Ok(FetchMetadata::Unfiltered(meta)));
@@ -4648,11 +4668,13 @@ impl ScriptThread {
         context.set_policy_container(policy_container);
         context.set_about_base_url(about_base_url);
         context.process_response_chunk(cx, chunk.into());
-        context.process_response_eof(
+        if !context.process_response_eof(
             cx,
             Ok(()),
             ResourceFetchTiming::new(ResourceTimingType::None),
-        );
+        ) {
+            self.incomplete_parser_contexts.0.borrow_mut().push((pipeline_id, context.into_inner()));
+        }
     }
 
     /// Synchronously parse a srcdoc document from a giving HTML string.
@@ -4704,8 +4726,11 @@ impl ScriptThread {
             self.resource_threads.clone(),
             incomplete.webview_state.clone(),
             incomplete.load_data.about_base_url.clone(),
+            self.senders.self_sender.clone(),
+            self.window_proxies.find_window_proxy(incomplete.browsing_context_id).as_ref().and_then(|window_proxy| window_proxy.document()).map(|document| document.task_manager().navigation_and_traversal_task_source().to_sendable()),
         ));
 
+        let pipeline_id = incomplete.pipeline_id;
         self.incomplete_loads.borrow_mut().push(incomplete);
 
         context.process_response(self, cx, Ok(FetchMetadata::Unfiltered(meta)));
@@ -4713,11 +4738,13 @@ impl ScriptThread {
         context.set_policy_container(policy_container);
         context.set_about_base_url(about_base_url);
         context.process_response_chunk(cx, Bytes::copy_from_slice(&chunk));
-        context.process_response_eof(
+        if !context.process_response_eof(
             cx,
             Ok(()),
             ResourceFetchTiming::new(ResourceTimingType::None),
-        );
+        ) {
+            self.incomplete_parser_contexts.0.borrow_mut().push((pipeline_id, context.into_inner()));
+        }
     }
 
     #[cfg(feature = "devtools")]

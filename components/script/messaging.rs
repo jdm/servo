@@ -121,6 +121,7 @@ impl MixedMessage {
                 ScriptThreadMessage::ForwardAccessibilityAction(id, _) => Some(*id),
                 ScriptThreadMessage::TriggerGarbageCollection => None,
                 ScriptThreadMessage::SetNetworkOnlineState(_) => None,
+                
             },
             MixedMessage::FromScript(inner_msg) => match inner_msg {
                 MainThreadScriptMsg::Common(CommonScriptMsg::Task(_, _, pipeline_id, _)) => {
@@ -140,6 +141,7 @@ impl MixedMessage {
                     control_id,
                     ..,
                 ) => Some(control_id.pipeline_id),
+                MainThreadScriptMsg::ResponseChecksComplete(pipeline_id, ..) => Some(*pipeline_id),
             },
             MixedMessage::FromImageCache(response) => match response {
                 ImageCacheResponseMessage::NotifyPendingImageLoadStatus(response) => {
@@ -184,6 +186,8 @@ pub(crate) enum MainThreadScriptMsg {
     /// The `FileManagerThread` has finished selecting files is forwarding the response to
     /// the main thread of this `ScriptThread`.
     ForwardEmbedderControlResponseFromFileManager(EmbedderControlId, EmbedderControlResponse),
+    ///
+    ResponseChecksComplete(PipelineId, bool),
 }
 
 /// Common messages used to control the event loops in both the script, the worker, and the
