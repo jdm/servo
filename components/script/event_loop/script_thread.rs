@@ -4394,6 +4394,7 @@ impl ScriptThread {
             incomplete.load_data.about_base_url.clone(),
             self.senders.self_sender.clone(),
             self.window_proxies.find_window_proxy(incomplete.browsing_context_id).as_ref().and_then(|window_proxy| window_proxy.document()).map(|document| document.task_manager().navigation_and_traversal_task_source().to_sendable()),
+            incomplete.load_data.container_document_encoding,
         )));
         self.incomplete_parser_contexts
             .0
@@ -4645,6 +4646,7 @@ impl ScriptThread {
             incomplete.load_data.about_base_url.clone(),
             self.senders.self_sender.clone(),
             self.window_proxies.find_window_proxy(incomplete.browsing_context_id).as_ref().and_then(|window_proxy| window_proxy.document()).map(|document| document.task_manager().navigation_and_traversal_task_source().to_sendable()),
+            incomplete.load_data.container_document_encoding,
         ));
 
         let mut meta = Metadata::default(incomplete.load_data.url.clone());
@@ -4728,6 +4730,7 @@ impl ScriptThread {
             incomplete.load_data.about_base_url.clone(),
             self.senders.self_sender.clone(),
             self.window_proxies.find_window_proxy(incomplete.browsing_context_id).as_ref().and_then(|window_proxy| window_proxy.document()).map(|document| document.task_manager().navigation_and_traversal_task_source().to_sendable()),
+            incomplete.load_data.container_document_encoding,
         ));
 
         let pipeline_id = incomplete.pipeline_id;

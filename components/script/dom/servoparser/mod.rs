@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use std::mem;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use base64::Engine as _;
 use base64::engine::general_purpose;
@@ -24,11 +25,14 @@ use embedder_traits::ViewportDetails;
 use embedder_traits::resources::{self, Resource};
 use embedder_traits::user_contents::UserContentManagerId;
 use encoding_rs::{Encoding, UTF_8};
+use headers::{HeaderMapExt, LastModified};
 use html5ever::buffer_queue::BufferQueue;
 use html5ever::tendril::StrTendril;
 use html5ever::tree_builder::{ElementFlags, NodeOrText, QuirksMode, TreeSink};
 use html5ever::{Attribute, ExpandedName, LocalName, QualName, local_name, ns};
+use http::header::REFRESH;
 use hyper_serde::Serde;
+use jiff::ZonedDateTime;
 use js::context::{JSContext, NoGC};
 use markup5ever::TokenizerResult;
 use mime::{self, Mime};
@@ -112,6 +116,7 @@ use crate::event_loop::script_thread::{
     RealmPrerequisites, ScriptThread, obtain_a_browsing_context, with_script_thread,
 };
 use crate::messaging::MainThreadScriptMsg;
+use crate::mime::CHARSET;
 use crate::realms::enter_auto_realm;
 use crate::runtime::script_runtime::IntroductionType;
 use crate::tasks::task_source::SendableTaskSource;
@@ -987,6 +992,8 @@ struct NavigationParams {
     last_modified: Option<String>,
     status: HttpStatus,
     response_url: ServoUrl,
+    referrer: Option<String>,
+    refresh_header: Option<Vec<u8>>,
 }
 
 enum ResponseState {
@@ -1076,6 +1083,9 @@ pub(crate) struct ParserContext {
 
     #[no_trace]
     endpoints_list: Option<Vec<crate::dom::reporting::reportingendpoint::ReportingEndpoint>>,
+
+    #[no_trace]
+    container_document_encoding: Option<&'static Encoding>,
 }
 
 impl js::gc::Rootable for ParserContext {}
@@ -1104,6 +1114,7 @@ impl ParserContext {
         about_base_url: Option<ServoUrl>,
         script_thread_sender: Sender<MainThreadScriptMsg>,
         navigation_and_traversal_task_source: Option<SendableTaskSource>,
+        container_document_encoding: Option<&'static Encoding>,
     ) -> ParserContext {
         ParserContext {
             parser: None,
@@ -1137,6 +1148,7 @@ impl ParserContext {
             navigation_and_traversal_task_source,
             error: None,
             endpoints_list: None,
+            container_document_encoding,
         }
     }
 
@@ -1341,7 +1353,7 @@ impl ParserContext {
             navigation_params.last_modified.clone(),
             load.activity,
             loader,
-            None, //referrer XXXjdm
+            navigation_params.referrer.clone(),
             Some(navigation_params.status.raw_code()),
             false, // is initial about blank
             true,  // allow declarative shadow roots
@@ -1352,6 +1364,7 @@ impl ParserContext {
             self.pipeline_id,
             image_cache,
         );
+        //document.set_referrer_policy(referrer_policy);
         // policy container: navigationParams's policy container
         document.set_policy_container(navigation_params.policy_container.clone());
         // active sandboxing flag: set navigationParams's final sandboxing flag set
@@ -1418,7 +1431,17 @@ impl ParserContext {
         // Step 23. If navigationParams's response has a `Refresh` header:
         // Step 23.1. Let value be the isomorphic decoding of the value of the header.
         // Step 23.2. Run the shared declarative refresh steps with document and value.
-        // TODO
+        // Step 17. If navigationParams's response has a `Refresh` header:
+        if let Some(ref refresh_val) = navigation_params.refresh_header {
+            // Step 17.1. Let value be the isomorphic decoding of the value of the header.
+            // Step 17.2. Run the shared declarative refresh steps with document and value.
+
+            // There are tests that this header handles Unicode code points
+            document.shared_declarative_refresh_steps(
+                refresh_val,
+                /* from_meta_element */ false,
+            );
+        }
 
         // Step 24. If navigationParams's commit early hints is not null, then call navigationParams's commit early hints with document.
         // TODO
@@ -1567,8 +1590,8 @@ impl ParserContext {
                     .unwrap()
                     .response_url
                     .clone(),
-                None, //XXXjdm encoding hint from content type
-                None, //XXXjdm self.container_document_encoding
+                self.navigation_params.as_ref().unwrap().content_type.as_ref().and_then(|mime| mime.get_param(CHARSET)).and_then(|charset| Encoding::for_label(charset.as_str().as_bytes())),
+                self.container_document_encoding,
             );
 
             // The first task that the networking task source places on the task queue while fetching
@@ -1604,7 +1627,7 @@ impl ParserContext {
                 .unwrap()
                 .response_url
                 .clone(),
-            None, //XXXjdm encoding hint from content type
+            self.container_document_encoding,
         );
 
         // The first task that the networking task source places on the task queue while fetching
@@ -2013,9 +2036,14 @@ impl ParserContext {
                 .iframe_element_referrer_policy,
             redirect_taint,
             origin: origin.clone(),
-            last_modified: None, //XXXjdm
             status: metadata.as_ref().unwrap().status.clone(),
             response_url: metadata.as_ref().unwrap().final_url.clone(),
+            referrer: metadata.as_ref().unwrap().referrer.as_ref().map(|referrer| referrer.to_string()),
+            //referrer_policy: metadata.as_ref().unwrap().headers.as_deref().and_then(|h| h.typed_get::<ReferrerPolicyHeader>()),
+            refresh_header: metadata.as_ref().unwrap().headers.as_deref().and_then(|h| h.get(REFRESH).map(|value| value.as_bytes().to_owned())),
+            last_modified: metadata.as_ref().unwrap().headers.as_ref().and_then(|headers| headers.typed_get::<LastModified>()).and_then(|last_modified| { ZonedDateTime::try_from(SystemTime::from(last_modified)).ok()
+                })
+                .map(|date_time| date_time.strftime("%m/%d/%Y %H:%M:%S").to_string()),
         });
 
         // Step 5. Queue a global task on the navigation and traversal task source, given navigable's active window, to run these steps:
