@@ -1365,8 +1365,6 @@ impl ParserContext {
             image_cache,
         );
         //document.set_referrer_policy(referrer_policy);
-        // policy container: navigationParams's policy container
-        document.set_policy_container(navigation_params.policy_container.clone());
         // active sandboxing flag: set navigationParams's final sandboxing flag set
         document.set_active_sandboxing_flag_set(navigation_params.final_sandboxing_flag_set);
         // current document readiness: "loading"
@@ -1378,6 +1376,10 @@ impl ParserContext {
         document.set_about_base_url(navigation_params.about_base_url.clone());
         // Step 14. Set window's associated Document to document.
         window.init_document(&document);
+
+        // policy container: navigationParams's policy container
+        // happens after because requires window link to be initialized
+        document.set_policy_container(navigation_params.policy_container.clone());
 
         ScriptThread::track_document(&document);
 
@@ -1698,6 +1700,9 @@ impl ParserContext {
         // Step 1. Let document be the result of creating and initializing a Document
         // object given "html", type, and navigationParams.
         let document = self.initialize_document_object(cx, IsHTMLDocument::HTMLDocument, mime_type);
+
+        let mut realm = enter_auto_realm(cx, &*document);
+        let cx = &mut realm.current_realm();
 
         // Step 2. Set document's mode to "no-quirks".
         document.set_quirks_mode(ServoQuirksMode::NoQuirks);
