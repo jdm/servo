@@ -13,8 +13,8 @@ use crossbeam_channel::{Receiver, RecvTimeoutError, Select, SelectedOperation, S
 #[cfg(feature = "devtools")]
 use devtools_traits::{DevtoolScriptControlMsg, ScriptToDevtoolsControlMsg};
 use embedder_traits::{EmbedderControlId, EmbedderControlResponse, ScriptToEmbedderChan};
-use net_traits::FetchResponseMsg;
 use net_traits::image_cache::ImageCacheResponseMessage;
+use net_traits::{FetchResponseMsg, NetworkError};
 use profile_traits::mem::{self as profile_mem, OpaqueSender, ReportsChan};
 use profile_traits::time::{self as profile_time};
 use rustc_hash::FxHashSet;
@@ -140,6 +140,7 @@ impl MixedMessage {
                     control_id,
                     ..,
                 ) => Some(control_id.pipeline_id),
+                MainThreadScriptMsg::ResponseChecksComplete(pipeline_id, ..) => Some(*pipeline_id),
             },
             MixedMessage::FromImageCache(response) => match response {
                 ImageCacheResponseMessage::NotifyPendingImageLoadStatus(response) => {
@@ -184,6 +185,8 @@ pub(crate) enum MainThreadScriptMsg {
     /// The `FileManagerThread` has finished selecting files is forwarding the response to
     /// the main thread of this `ScriptThread`.
     ForwardEmbedderControlResponseFromFileManager(EmbedderControlId, EmbedderControlResponse),
+    /// The CSP checks for a navigation response have completed with the provided result.
+    ResponseChecksComplete(PipelineId, Option<NetworkError>),
 }
 
 /// Common messages used to control the event loops in both the script, the worker, and the
