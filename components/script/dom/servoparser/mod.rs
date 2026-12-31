@@ -1561,7 +1561,7 @@ impl ParserContext {
             let Some(ref task_source) = self.navigation_and_traversal_task_source
         {
             let browsing_context_id = self.browsing_context_id.clone();
-            let url = self.url.clone().into_url();
+            let url = self.url.clone();
             let headers = metadata.as_ref().unwrap().headers.clone();
             let script_thread_sender = self.script_thread_sender.clone();
             let pipeline_id = self.pipeline_id.clone();

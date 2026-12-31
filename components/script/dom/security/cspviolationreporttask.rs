@@ -39,6 +39,7 @@ pub(crate) struct CSPViolationReportTask {
     event_target: Trusted<EventTarget>,
     violation_report: SecurityPolicyViolationReport,
     violation_policy: csp::Policy,
+    report_url_base: Option<ServoUrl>,
 }
 
 impl CSPViolationReportTask {
@@ -47,12 +48,14 @@ impl CSPViolationReportTask {
         event_target: Trusted<EventTarget>,
         violation_report: SecurityPolicyViolationReport,
         violation_policy: csp::Policy,
+        report_url_base: Option<ServoUrl>,
     ) -> CSPViolationReportTask {
         CSPViolationReportTask {
             global,
             event_target,
             violation_report,
             violation_policy,
+            report_url_base,
         }
     }
 
@@ -100,7 +103,8 @@ impl CSPViolationReportTask {
             //
             // TODO: Figure out if this should be the URL of the containing document or not in case
             // the url points to a blob
-            let Ok(endpoint) = ServoUrl::parse_with_base(Some(&global.get_url()), token) else {
+            let base_url = self.report_url_base.clone().or_else(|| Some(global.get_url()));
+            let Ok(endpoint) = ServoUrl::parse_with_base(base_url.as_ref(), token) else {
                 // Step 3.4.2.2. If endpoint is not a valid URL, skip the remaining substeps.
                 continue;
             };

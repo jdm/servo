@@ -21,6 +21,7 @@ use js::rust::describe_scripted_caller;
 use log::warn;
 use script_bindings::str::DOMString;
 use servo_constellation_traits::{LoadData, LoadOrigin};
+use servo_url::ServoUrl;
 use url::Url;
 
 use super::csppolicyviolationreport::CSPViolationReportBuilder;
@@ -57,7 +58,7 @@ pub(crate) trait CspReporting {
         &self,
         cx: &mut JSContext,
         window: &Window,
-        url: Url,
+        url: ServoUrl,
         self_origin: &url::Origin,
     ) -> bool;
     fn should_elements_inline_type_behavior_be_blocked(
@@ -190,7 +191,7 @@ impl CspReporting for Option<CspList> {
         &self,
         cx: &mut JSContext,
         window: &Window,
-        url: Url,
+        url: ServoUrl,
         self_origin: &url::Origin,
     ) -> bool {
         let Some(csp_list) = self else {
@@ -236,7 +237,7 @@ impl CspReporting for Option<CspList> {
         let (is_navigation_response_blocked, violations) = csp_list
             .should_navigation_response_to_navigation_request_be_blocked(
                 &CspResponse {
-                    url,
+                    url: url.clone().into_url(),
                     redirect_count: 0,
                 },
                 self_origin,
@@ -245,7 +246,7 @@ impl CspReporting for Option<CspList> {
 
         window
             .as_global_scope()
-            .report_csp_violations(cx, violations, None, None);
+            .report_csp_violations_with_base_url(cx, violations, None, None, Some(url));
 
         is_navigation_response_blocked == CheckResult::Blocked
     }
@@ -433,6 +434,7 @@ fn csp_violation_report_tasks(
     violations: Vec<Violation>,
     element: Option<&Element>,
     source_position: Option<SourcePosition>,
+    base_url: Option<ServoUrl>,
 ) -> Vec<CSPViolationReportTask> {
     if violations.is_empty() {
         return Vec::new();
@@ -484,7 +486,7 @@ fn csp_violation_report_tasks(
                 },
                 Some(event_target) => Trusted::new(event_target.upcast()),
             };
-            CSPViolationReportTask::new(Trusted::new(global), target, report, violation.policy)
+            CSPViolationReportTask::new(Trusted::new(global), target, report, violation.policy, base_url.clone())
         })
         .collect()
 }
@@ -498,7 +500,7 @@ impl GlobalScope {
         // Worker CSP violations already crossed an event-loop boundary via
         // `CommonScriptMsg::ReportCspViolations`, so run the queued report
         // task here instead of adding another queued task on the owner global.
-        for task in csp_violation_report_tasks(cx, self, violations, None, None) {
+        for task in csp_violation_report_tasks(cx, self, violations, None, None, None) {
             task.run_once(cx);
         }
     }
@@ -513,14 +515,28 @@ impl GlobalCspReporting for GlobalScope {
         element: Option<&Element>,
         source_position: Option<SourcePosition>,
     ) {
+        self.report_csp_violations_with_base_url(cx, violations, element, source_position, None);
+    }
+}
+
+impl GlobalScope {
+   /// <https://www.w3.org/TR/CSP/#report-violation>
+    pub(crate) fn report_csp_violations_with_base_url(
+        &self,
+        cx: &mut JSContext,
+        violations: Vec<Violation>,
+        element: Option<&Element>,
+        source_position: Option<SourcePosition>,
+        base_url: Option<ServoUrl>,
+    ) {
         // Step 3: Queue a task to run the following steps:
-        for task in csp_violation_report_tasks(cx, self, violations, element, source_position) {
+        for task in csp_violation_report_tasks(cx, self, violations, element, source_position, base_url) {
             self.task_manager()
                 .dom_manipulation_task_source()
                 .queue(task);
         }
     }
-}
+ }
 
 fn parse_and_potentially_append_to_csp_list(
     old_csp_list: Option<CspList>,
